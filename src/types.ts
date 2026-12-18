@@ -64,6 +64,8 @@ export interface ReceiptProofOverlay {
   ok: boolean;
   verdict: "PROVEN" | "DENIED" | "UNPROVABLE" | "VERIFIED" | "INVALID";
   finality?: string;
+  shard?: string;
+  answer?: string;
   reason?: string;
   receiptHash?: string;
   derivationsVerified?: number;
