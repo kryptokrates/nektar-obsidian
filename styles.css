@@ -1,49 +1,184 @@
-/* Nektar Native Obsidian Plugin Styles (adapts automatically to Obsidian Light & Dark themes) */
+/* Nektar for Obsidian — Quiet, Obsidian-native Linear aesthetic (Dark & Light themes) */
 
+.nektar-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+/* ── Inline Heading Proof Badge (whisper-quiet at rest, crisp on hover) ── */
+.nektar-sec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 10px;
+  padding: 1px 7px;
+  height: 19px;
+  border-radius: 5px;
+  font-family: var(--font-interface);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.62;
+  transition: opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+  border: 1px solid transparent;
+}
+
+.nektar-sec-badge:hover {
+  opacity: 1;
+}
+
+.nektar-sec-badge.is-anchored {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.09);
+  border-color: rgba(52, 211, 153, 0.22);
+}
+
+.nektar-sec-badge.is-signed {
+  color: var(--text-muted);
+  background: rgba(148, 163, 184, 0.08);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+.nektar-sec-badge.is-modified {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.25);
+  opacity: 0.85;
+}
+
+.nektar-sec-badge.is-uncommitted {
+  color: var(--text-faint);
+  background: transparent;
+  border-color: var(--background-modifier-border);
+}
+
+/* ── Inline nektarr1.* Receipt Proof Chips (razor-sharp baseline tags, zero button bloat) ── */
+.nektar-receipt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 2px;
+  padding: 0 7px;
+  height: 20px;
+  border-radius: 5px;
+  font-family: var(--font-interface);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  vertical-align: -2px;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid transparent;
+  transition: filter 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+
+.nektar-receipt-chip:hover {
+  filter: brightness(1.14);
+}
+
+.nektar-chip-sub {
+  font-weight: 500;
+  font-size: 10px;
+  opacity: 0.72;
+  padding-left: 5px;
+  border-left: 1px solid currentColor;
+  letter-spacing: 0.03em;
+}
+
+.nektar-receipt-chip.is-anchored {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(52, 211, 153, 0.26);
+}
+
+.nektar-receipt-chip.is-denied,
+.nektar-receipt-chip.is-invalid {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+.nektar-receipt-chip.is-modified {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+/* ── Inline [!LOCKED] Private Card (sleek 1-line recessed row when locked, clean editor when open) ── */
 .nektar-lock-card {
-  margin: 6px 0;
-  padding: 10px 12px;
-  border-radius: 8px;
+  margin: 8px 0;
+  padding: 7px 11px;
+  border-radius: 7px;
   border: 1px solid var(--background-modifier-border);
-  border-left: 3px solid var(--color-orange, #f59e0b);
   background: var(--background-secondary);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+/* Leave breathing room on the right inside CM6 so Obsidian's hover edit-block icon never overlaps Reveal */
+.nektar-lock-card.is-in-editor {
+  padding-right: 34px;
+}
+
+.nektar-lock-card:hover {
+  border-color: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
 
 .nektar-lock-card.is-revealed {
-  border-left-color: var(--color-green, #22c55e);
-  background: var(--background-secondary-alt, var(--background-secondary));
+  padding: 10px 12px;
+  border-color: rgba(52, 211, 153, 0.32);
+  background: var(--background-primary-alt, var(--background-secondary));
 }
 
 .nektar-lock-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
+  min-height: 22px;
 }
 
 .nektar-lock-title {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
-  font-size: 0.9em;
+  font-size: 12.5px;
+  color: var(--text-normal);
+  min-width: 0;
+}
+
+.nektar-lock-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.nektar-lock-icon.is-open {
+  color: #34d399;
+}
+
+.nektar-lock-label {
+  font-weight: 550;
+}
+
+.nektar-lock-sep {
+  color: var(--text-faint);
 }
 
 .nektar-lock-ref {
-  font-size: 0.8em;
+  font-size: 11.5px;
   color: var(--text-muted);
-  background: var(--background-primary);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.nektar-lock-sub {
-  font-size: 0.82em;
-  color: var(--text-muted);
+  font-family: var(--font-monospace);
 }
 
 .nektar-lock-actions,
@@ -56,137 +191,124 @@
 
 .nektar-lock-editor {
   width: 100%;
-  min-height: 76px;
+  min-height: 68px;
   resize: vertical;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 6px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-monospace);
-  font-size: 0.88em;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.55;
+  outline: none;
 }
 
-.nektar-btn {
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 0.8em;
+.nektar-lock-editor:focus {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+/* Custom flat action chips (immune to Obsidian's bulky default <button> theme styles) */
+.nektar-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-family: var(--font-interface);
+  font-size: 11.5px;
   font-weight: 500;
+  line-height: 1;
   cursor: pointer;
+  user-select: none;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   color: var(--text-normal);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-.nektar-btn:hover:not(:disabled) {
+.nektar-act:hover {
   background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
 
-.nektar-btn-accent {
+.nektar-act.is-primary {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+}
+
+.nektar-act.is-primary:hover {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
   border-color: var(--interactive-accent);
 }
 
-.nektar-btn-danger {
-  color: var(--color-red, #ef4444);
-  border-color: rgba(239, 68, 68, 0.35);
-  margin-left: auto;
-}
-
-/* Inline Section Proof Pills & Subtle Left Accent */
-.nektar-line-verified-bsv {
-  box-shadow: inset 2px 0 0 var(--color-green, #22c55e);
-  padding-left: 6px !important;
-}
-
-.nektar-line-verified {
-  box-shadow: inset 2px 0 0 var(--color-cyan, #06b6d4);
-  padding-left: 6px !important;
-}
-
-.nektar-line-modified {
-  box-shadow: inset 2px 0 0 var(--color-orange, #f59e0b);
-  padding-left: 6px !important;
-}
-
-.nektar-inline-pill,
-.nektar-receipt-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-  vertical-align: middle;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.nektar-receipt-chip {
-  margin: 0 2px;
-}
-
-.nektar-inline-pill.is-anchored,
-.nektar-receipt-chip.is-anchored {
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--color-green, #22c55e);
-  border-color: rgba(34, 197, 94, 0.35);
-}
-
-.nektar-inline-pill.is-signed {
-  background: rgba(6, 182, 212, 0.14);
-  color: var(--color-cyan, #06b6d4);
-  border-color: rgba(6, 182, 212, 0.35);
-}
-
-.nektar-inline-pill.is-modified,
-.nektar-receipt-chip.is-modified {
-  background: rgba(245, 158, 11, 0.14);
-  color: var(--color-orange, #f59e0b);
-  border-color: rgba(245, 158, 11, 0.35);
-}
-
-.nektar-inline-pill.is-uncommitted {
-  background: var(--background-secondary);
+.nektar-act.is-ghost {
+  background: transparent;
+  border-color: transparent;
   color: var(--text-muted);
-  border-color: var(--background-modifier-border);
 }
 
-.nektar-receipt-chip.is-denied,
-.nektar-receipt-chip.is-invalid {
-  background: rgba(239, 68, 68, 0.14);
-  color: var(--color-red, #ef4444);
-  border-color: rgba(239, 68, 68, 0.4);
+.nektar-act.is-ghost:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
-/* Shared Pills, Modal & Sidebar */
+.nektar-act.is-danger {
+  margin-left: auto;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.nektar-act.is-danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.25);
+}
+
+.nektar-act.is-busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.nektar-micro-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.nektar-micro-tag.is-ok {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.1);
+}
+
+/* ── Shared Pills, Modal & Sidebar (clean hairline flat controls) ── */
 .nektar-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
 .nektar-pill.is-ok {
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--color-green, #22c55e);
+  background: rgba(52, 211, 153, 0.12);
+  color: #34d399;
 }
 
 .nektar-pill.is-warn {
-  background: rgba(245, 158, 11, 0.14);
-  color: var(--color-orange, #f59e0b);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
 }
 
 .nektar-pill.is-err {
-  background: rgba(239, 68, 68, 0.14);
-  color: var(--color-red, #ef4444);
+  background: rgba(248, 113, 113, 0.12);
+  color: #f87171;
 }
 
 .nektar-pill.is-muted {
@@ -197,16 +319,16 @@
 .nektar-modal-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .nektar-kv-grid {
   display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 6px 12px;
+  grid-template-columns: 132px 1fr;
+  gap: 7px 12px;
   margin-bottom: 14px;
-  font-size: 0.88em;
+  font-size: 12.5px;
 }
 
 .nektar-kv-label {
@@ -226,7 +348,8 @@
   padding: 8px 10px;
   border-radius: 6px;
   background: var(--background-secondary);
-  font-size: 0.8em;
+  border: 1px solid var(--background-modifier-border);
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
@@ -240,7 +363,7 @@
 .nektar-code-block {
   font-family: var(--font-monospace);
   font-size: 11px;
-  padding: 8px;
+  padding: 8px 10px;
   border-radius: 6px;
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
@@ -250,18 +373,21 @@
 }
 
 .nektar-mini-btn {
-  padding: 2px 7px;
-  font-size: 11px;
-  border-radius: 5px;
+  padding: 2px 8px !important;
+  height: 22px !important;
+  min-height: 0 !important;
+  font-size: 11px !important;
+  border-radius: 5px !important;
+  box-shadow: none !important;
   cursor: pointer;
 }
 
-/* Sidebar */
+/* ── Sidebar ── */
 .nektar-sidebar {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 10px;
+  padding: 12px;
   gap: 10px;
 }
 
@@ -272,30 +398,37 @@
 }
 
 .nektar-sb-brand {
-  font-weight: 700;
-  font-size: 1.05em;
+  font-weight: 650;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
 }
 
 .nektar-sb-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
 }
 
 .nektar-sb-tab {
-  padding: 5px 4px;
-  font-size: 11.5px;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
-  background: transparent;
-  color: var(--text-muted);
+  padding: 4px 2px !important;
+  height: 24px !important;
+  min-height: 0 !important;
+  font-size: 11px !important;
+  border-radius: 5px !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
   cursor: pointer;
 }
 
 .nektar-sb-tab.is-active {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  border-color: var(--interactive-accent);
+  background: var(--background-primary) !important;
+  color: var(--text-normal) !important;
   font-weight: 600;
 }
 
@@ -314,7 +447,7 @@
 }
 
 .nektar-sb-space {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
   font-family: var(--font-monospace);
 }
@@ -326,34 +459,34 @@
 }
 
 .nektar-stat-box {
-  padding: 8px;
-  border-radius: 8px;
+  padding: 7px 6px;
+  border-radius: 6px;
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   text-align: center;
 }
 
 .nektar-stat-val {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .nektar-stat-lbl {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
 }
 
 .nektar-sb-subhead {
   margin: 8px 0 2px;
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
 }
 
 .nektar-sb-row {
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   display: flex;
@@ -366,7 +499,7 @@
 }
 
 .nektar-sb-row.is-clickable:hover {
-  border-color: var(--interactive-accent);
+  border-color: var(--background-modifier-border-hover, var(--interactive-accent));
 }
 
 .nektar-sb-row-top {
@@ -378,8 +511,8 @@
 }
 
 .nektar-sb-row-title {
-  font-weight: 600;
-  font-size: 0.9em;
+  font-weight: 550;
+  font-size: 12.5px;
 }
 
 .nektar-sb-meta {
@@ -388,13 +521,13 @@
 }
 
 .nektar-sb-code {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
   word-break: break-all;
 }
 
 .nektar-sb-path-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
   margin-bottom: 2px;
@@ -407,7 +540,7 @@
 
 .nektar-empty-card {
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   display: flex;
@@ -417,5 +550,5 @@
 
 .nektar-status-bar {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11.5px;
 }

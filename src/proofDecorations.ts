@@ -6,6 +6,11 @@ import { findReceiptTokensInText, formatFinalityShort } from "./parsers";
 import { ProofInspectorModal } from "./proofModal";
 import type { NoteProofOverlay, ReceiptProofOverlay, SectionProofOverlay } from "./types";
 
+const SVG_CHECK = `<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+const SVG_X = `<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const SVG_DOT = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>`;
+const SVG_WARN = `<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+
 export const setProofOverlayEffect = StateEffect.define<NoteProofOverlay | null>();
 
 export interface ProofDecoDeps {
@@ -34,25 +39,37 @@ class SectionProofPillWidget extends WidgetType {
   }
 
   toDOM(): HTMLElement {
-    const pill = document.createElement("button");
-    pill.type = "button";
+    const pill = document.createElement("span");
+    pill.setAttribute("role", "button");
+    pill.tabIndex = 0;
     const s = this.section;
     const isVerified = s.status === "verified";
     const isModified = s.status === "modified";
     const isAnchored = s.finality === "block_settled" || s.finality === "mempool_accepted";
 
-    pill.className = `nektar-inline-pill ${
+    pill.className = `nektar-sec-badge ${
       isVerified ? (isAnchored ? "is-anchored" : "is-signed") : isModified ? "is-modified" : "is-uncommitted"
     }`;
-    pill.textContent = isVerified
-      ? `✓ ${isAnchored ? "Verified · BSV" : "Verified"}`
+
+    const ic = document.createElement("span");
+    ic.className = "nektar-ic";
+    ic.innerHTML = isVerified ? SVG_CHECK : SVG_DOT;
+    pill.appendChild(ic);
+
+    const tx = document.createElement("span");
+    tx.textContent = isVerified
+      ? isAnchored
+        ? "BSV"
+        : "Verified"
       : isModified
-        ? "● Edited"
-        : "○ Local";
+        ? "Edited"
+        : "Draft";
+    pill.appendChild(tx);
+
     pill.title = isVerified
-      ? `Cryptographically verified (${formatFinalityShort(s.finality)}) — click to inspect Merkle proof`
+      ? `Verified in Nektar (${formatFinalityShort(s.finality)}) — click to inspect Merkle proof`
       : isModified
-        ? "Edited since last Nektar commit — click to inspect previous proof"
+        ? "Modified since last Nektar commit — click to inspect previous proof"
         : "Not yet committed in Nektar";
 
     pill.addEventListener("mousedown", (e) => e.preventDefault());
@@ -93,8 +110,10 @@ class ReceiptChipWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const r = this.receipt;
-    const chip = document.createElement("button");
-    chip.type = "button";
+    const chip = document.createElement("span");
+    chip.setAttribute("role", "button");
+    chip.tabIndex = 0;
+
     const cls = !r.ok
       ? "is-invalid"
       : r.verdict === "DENIED"
@@ -104,22 +123,24 @@ class ReceiptChipWidget extends WidgetType {
           : "is-anchored";
     chip.className = `nektar-receipt-chip ${cls}`;
 
-    const finLabel =
-      r.finality === "block_settled"
-        ? " · BSV Mined"
-        : r.finality === "mempool_accepted"
-          ? " · BSV"
-          : "";
-    chip.textContent = !r.ok
-      ? "⚠ INVALID RECEIPT"
-      : r.verdict === "DENIED"
-        ? `✕ DENIED${finLabel}`
-        : r.verdict === "PROVEN"
-          ? `✓ PROVEN${finLabel}`
-          : r.verdict === "UNPROVABLE"
-            ? `? UNPROVABLE${finLabel}`
-            : `✓ VERIFIED${finLabel}`;
-    chip.title = `${r.token}\nClick to inspect cryptographic proof`;
+    const ic = document.createElement("span");
+    ic.className = "nektar-ic";
+    ic.innerHTML = !r.ok ? SVG_WARN : r.verdict === "DENIED" ? SVG_X : SVG_CHECK;
+    chip.appendChild(ic);
+
+    const lbl = document.createElement("span");
+    lbl.className = "nektar-chip-verdict";
+    lbl.textContent = !r.ok ? "Invalid" : r.verdict;
+    chip.appendChild(lbl);
+
+    if (r.ok && (r.finality === "block_settled" || r.finality === "mempool_accepted")) {
+      const sub = document.createElement("span");
+      sub.className = "nektar-chip-sub";
+      sub.textContent = r.finality === "block_settled" ? "BSV" : "Mempool";
+      chip.appendChild(sub);
+    }
+
+    chip.title = `${r.token}\n${r.traceText || r.reason || ""}\nClick to inspect cryptographic proof`;
 
     chip.addEventListener("mousedown", (e) => e.preventDefault());
     chip.addEventListener("click", (e) => {
@@ -164,22 +185,8 @@ export function createProofOverlayExtension(deps: ProofDecoDeps) {
       for (const sec of ov.sections || []) {
         if (sec.lineStart < 1 || sec.lineStart > doc.lines) continue;
         const line = doc.line(sec.lineStart);
-        const lineCls =
-          sec.status === "verified"
-            ? sec.finality === "block_settled" || sec.finality === "mempool_accepted"
-              ? "nektar-line-verified-bsv"
-              : "nektar-line-verified"
-            : sec.status === "modified"
-              ? "nektar-line-modified"
-              : "";
-        if (lineCls) {
-          pending.push({
-            from: line.from,
-            to: line.from,
-            deco: Decoration.line({ class: lineCls }),
-            order: 0,
-          });
-        }
+        // Only show quiet proof badge on heading lines (keeps body text visually calm)
+        if (!line.text.trimStart().startsWith("#")) continue;
         pending.push({
           from: line.to,
           to: line.to,

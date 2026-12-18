@@ -66,7 +66,7 @@ export class NektarInspectorView extends ItemView {
     const tabs = root.createDiv({ cls: "nektar-sb-tabs" });
     const defs: Array<{ id: TabId; label: string }> = [
       { id: "proofs", label: "Proofs" },
-      { id: "vault", label: "Vault 🔒" },
+      { id: "vault", label: "Vault" },
       { id: "branches", label: "Branches" },
       { id: "rules", label: "Rules" },
     ];

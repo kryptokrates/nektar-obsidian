@@ -6,6 +6,11 @@ import { findLockedStubsInText, formatFinalityShort } from "./parsers";
 import { UnlockConfirmModal } from "./proofModal";
 import type { LockedStubOverlay } from "./types";
 
+const SVG_LOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+const SVG_UNLOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`;
+const SVG_EYE = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+const SVG_EYE_OFF = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+
 interface RevealedEntry {
   text: string;
   diskRelPath: string;
@@ -79,14 +84,32 @@ export interface LockedCardDeps {
   onRefreshNeeded: () => void;
 }
 
+function makeActionChip(label: string, cls: string, svgHtml?: string): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.setAttribute("role", "button");
+  el.tabIndex = 0;
+  el.className = `nektar-act ${cls}`;
+  if (svgHtml) {
+    const ic = document.createElement("span");
+    ic.className = "nektar-ic";
+    ic.innerHTML = svgHtml;
+    el.appendChild(ic);
+  }
+  const tx = document.createElement("span");
+  tx.textContent = label;
+  el.appendChild(tx);
+  return el;
+}
+
 export function buildLockedCardElement(
   deps: LockedCardDeps,
   space: string,
   seq: number,
-  ehPrefix: string
+  ehPrefix: string,
+  inEditor = false
 ): HTMLElement {
   const card = document.createElement("div");
-  card.className = "nektar-lock-card";
+  card.className = `nektar-lock-card${inEditor ? " is-in-editor" : ""}`;
   card.setAttribute("data-nektar-ref", `${space}#${seq}`);
 
   const render = () => {
@@ -97,43 +120,51 @@ export function buildLockedCardElement(
     const head = document.createElement("div");
     head.className = "nektar-lock-head";
 
-    const titleWrap = document.createElement("div");
-    titleWrap.className = "nektar-lock-title";
+    const left = document.createElement("div");
+    left.className = "nektar-lock-title";
+    left.title = `${space}#${seq}${ehPrefix ? ` · eh:${ehPrefix}` : ""} · Encrypted locally in Nektar (never stored in plaintext on disk)`;
+
     const icon = document.createElement("span");
-    icon.textContent = revealed ? "🔓" : "🔒";
-    titleWrap.appendChild(icon);
+    icon.className = `nektar-lock-icon ${revealed ? "is-open" : ""}`;
+    icon.innerHTML = revealed ? SVG_UNLOCK : SVG_LOCK;
+    left.appendChild(icon);
 
-    const label = document.createElement("strong");
-    label.textContent = revealed ? "Revealed in RAM (not on disk)" : "Encrypted in Nektar";
-    titleWrap.appendChild(label);
+    const label = document.createElement("span");
+    label.className = "nektar-lock-label";
+    label.textContent = revealed ? "Unlocked in RAM" : "Private note";
+    left.appendChild(label);
 
-    const refPill = document.createElement("code");
-    refPill.className = "nektar-lock-ref";
-    refPill.textContent = `${space}#${seq}${ehPrefix ? ` · eh:${ehPrefix}` : ""}`;
-    titleWrap.appendChild(refPill);
+    const sep = document.createElement("span");
+    sep.className = "nektar-lock-sep";
+    sep.textContent = "·";
+    left.appendChild(sep);
 
-    if (meta?.finality) {
+    const ref = document.createElement("span");
+    ref.className = "nektar-lock-ref";
+    ref.textContent = revealed ? "not on disk" : `#${seq}`;
+    left.appendChild(ref);
+
+    if (meta?.finality && (meta.finality === "block_settled" || meta.finality === "mempool_accepted")) {
       const fin = document.createElement("span");
-      const okFin = meta.finality === "block_settled" || meta.finality === "mempool_accepted";
-      fin.className = `nektar-pill ${okFin ? "is-ok" : "is-muted"}`;
+      fin.className = "nektar-micro-tag is-ok";
       fin.textContent = formatFinalityShort(meta.finality);
-      titleWrap.appendChild(fin);
+      left.appendChild(fin);
     }
 
-    head.appendChild(titleWrap);
+    head.appendChild(left);
 
-    const btns = document.createElement("div");
-    btns.className = "nektar-lock-actions";
+    const actions = document.createElement("div");
+    actions.className = "nektar-lock-actions";
 
     if (!revealed) {
-      const btnReveal = document.createElement("button");
-      btnReveal.className = "nektar-btn nektar-btn-accent";
-      btnReveal.textContent = "Reveal";
+      const btnReveal = makeActionChip("Reveal", "is-primary", SVG_EYE);
+      let busy = false;
       btnReveal.addEventListener("click", async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        btnReveal.disabled = true;
-        btnReveal.textContent = "Decrypting…";
+        if (busy) return;
+        busy = true;
+        btnReveal.classList.add("is-busy");
         try {
           const item = await deps.client.readLockedItem(space, seq);
           deps.ramVault.set(
@@ -146,25 +177,23 @@ export function buildLockedCardElement(
           render();
         } catch (err) {
           new Notice(`Nektar decrypt failed: ${(err as Error).message}`);
-          btnReveal.disabled = false;
-          btnReveal.textContent = "Reveal";
+          busy = false;
+          btnReveal.classList.remove("is-busy");
         }
       });
-      btns.appendChild(btnReveal);
+      actions.appendChild(btnReveal);
     } else {
-      const btnHide = document.createElement("button");
-      btnHide.className = "nektar-btn";
-      btnHide.textContent = "Re-lock";
+      const btnHide = makeActionChip("Hide", "is-ghost", SVG_EYE_OFF);
       btnHide.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         deps.ramVault.hide(space, seq);
         render();
       });
-      btns.appendChild(btnHide);
+      actions.appendChild(btnHide);
     }
 
-    head.appendChild(btns);
+    head.appendChild(actions);
     card.appendChild(head);
 
     if (revealed) {
@@ -172,7 +201,7 @@ export function buildLockedCardElement(
       const ta = document.createElement("textarea");
       ta.className = "nektar-lock-editor";
       ta.value = revealed.text;
-      ta.rows = Math.min(12, Math.max(3, revealed.text.split("\n").length + 1));
+      ta.rows = Math.min(12, Math.max(2, revealed.text.split("\n").length + 1));
       ta.addEventListener("mousedown", (e) => e.stopPropagation());
       ta.addEventListener("keydown", (e) => e.stopPropagation());
       card.appendChild(ta);
@@ -180,13 +209,14 @@ export function buildLockedCardElement(
       const foot = document.createElement("div");
       foot.className = "nektar-lock-footer";
 
-      const btnSave = document.createElement("button");
-      btnSave.className = "nektar-btn nektar-btn-accent";
-      btnSave.textContent = "Save Encrypted";
+      const btnSave = makeActionChip("Save encrypted", "is-primary");
+      let saving = false;
       btnSave.addEventListener("click", async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        btnSave.disabled = true;
+        if (saving) return;
+        saving = true;
+        btnSave.classList.add("is-busy");
         try {
           const updated = await deps.client.saveLockedItem(space, seq, ta.value);
           deps.ramVault.hide(space, seq);
@@ -197,18 +227,17 @@ export function buildLockedCardElement(
             updated.diskRelPath || revealed.diskRelPath,
             updated.canUnlockToDisk
           );
-          new Notice(`Saved encrypted revision ${updated.space}#${updated.seq} (stays off disk).`);
+          new Notice(`Saved encrypted revision #${updated.seq} (stays off disk).`);
           deps.onRefreshNeeded();
         } catch (err) {
           new Notice(`Save failed: ${(err as Error).message}`);
-          btnSave.disabled = false;
+          saving = false;
+          btnSave.classList.remove("is-busy");
         }
       });
       foot.appendChild(btnSave);
 
-      const btnCopy = document.createElement("button");
-      btnCopy.className = "nektar-btn";
-      btnCopy.textContent = "Copy";
+      const btnCopy = makeActionChip("Copy", "is-ghost");
       btnCopy.addEventListener("click", async (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -218,9 +247,7 @@ export function buildLockedCardElement(
       foot.appendChild(btnCopy);
 
       if (revealed.canUnlockToDisk) {
-        const btnUnlock = document.createElement("button");
-        btnUnlock.className = "nektar-btn nektar-btn-danger";
-        btnUnlock.textContent = "Unlock to .md";
+        const btnUnlock = makeActionChip("Unlock to .md", "is-danger");
         btnUnlock.addEventListener("click", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
@@ -237,10 +264,6 @@ export function buildLockedCardElement(
       card.appendChild(foot);
     } else {
       card.classList.remove("is-revealed");
-      const sub = document.createElement("div");
-      sub.className = "nektar-lock-sub";
-      sub.textContent = "Hidden from disk & cloud syncs · Click Reveal to view or edit in Obsidian RAM.";
-      card.appendChild(sub);
     }
   };
 
@@ -269,7 +292,7 @@ class LockedStubWidget extends WidgetType {
   }
 
   toDOM(): HTMLElement {
-    return buildLockedCardElement(this.deps, this.space, this.seq, this.ehPrefix);
+    return buildLockedCardElement(this.deps, this.space, this.seq, this.ehPrefix, true);
   }
 
   ignoreEvent(): boolean {
@@ -299,7 +322,6 @@ export function createLockedStubEditorExtension(deps: LockedCardDeps) {
         const sel = view.state.selection.main;
 
         for (const st of stubs) {
-          // If the user explicitly places their cursor inside the raw stub line, let them edit raw Markdown.
           const cursorInside = sel.from >= st.from && sel.to <= st.to && sel.from !== 0;
           if (cursorInside && !deps.ramVault.get(st.space, st.seq)) {
             continue;
