@@ -8,108 +8,114 @@
   line-height: 1;
 }
 
-/* ── Inline Heading Proof Badge (whisper-quiet at rest, crisp on hover) ── */
-.nektar-sec-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 10px;
-  padding: 1px 7px;
-  height: 19px;
-  border-radius: 5px;
-  font-family: var(--font-interface);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  vertical-align: middle;
-  cursor: pointer;
-  user-select: none;
-  opacity: 0.62;
-  transition: opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
-  border: 1px solid transparent;
+/* ── Minimalist Proof Underlines (zero tags, zero boxes, pure typography) ── */
+.nektar-u-heading {
+  text-decoration-line: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1.5px;
+  transition: text-decoration-color 0.14s ease;
 }
 
-.nektar-sec-badge:hover {
+.nektar-u-heading.is-anchored {
+  text-decoration-style: solid;
+  text-decoration-color: rgba(52, 211, 153, 0.55);
+}
+
+.nektar-u-heading.is-anchored:hover {
+  text-decoration-color: rgba(52, 211, 153, 0.95);
+}
+
+.nektar-u-heading.is-signed {
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(148, 163, 184, 0.48);
+}
+
+.nektar-u-heading.is-signed:hover {
+  text-decoration-color: rgba(148, 163, 184, 0.9);
+}
+
+.nektar-u-heading.is-modified {
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(251, 191, 36, 0.65);
+}
+
+/* Underlined verified/denied claims inside prose */
+.nektar-u-claim {
+  text-decoration-line: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+  transition: text-decoration-color 0.14s ease, background-color 0.14s ease;
+  border-radius: 2px;
+}
+
+.nektar-u-claim.is-proven {
+  text-decoration-style: solid;
+  text-decoration-color: rgba(52, 211, 153, 0.65);
+}
+
+.nektar-u-claim.is-proven:hover {
+  text-decoration-color: #34d399;
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.nektar-u-claim.is-denied {
+  text-decoration-style: solid;
+  text-decoration-color: rgba(248, 113, 113, 0.65);
+}
+
+.nektar-u-claim.is-denied:hover {
+  text-decoration-color: #f87171;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.nektar-u-claim.is-modified {
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(251, 191, 36, 0.7);
+}
+
+.nektar-u-claim.is-invalid {
+  text-decoration-style: wavy;
+  text-decoration-color: rgba(248, 113, 113, 0.85);
+}
+
+/* Whisper-quiet box-free inline proof mark replacing the 52-char nektarr1.* token */
+.nektar-receipt-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-interface);
+  font-size: 0.8em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: baseline;
+  opacity: 0.78;
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: opacity 0.12s ease;
+}
+
+.nektar-receipt-mark:hover {
   opacity: 1;
 }
 
-.nektar-sec-badge.is-anchored {
+.nektar-receipt-mark.is-proven {
   color: #34d399;
-  background: rgba(52, 211, 153, 0.09);
-  border-color: rgba(52, 211, 153, 0.22);
+  text-decoration-color: rgba(52, 211, 153, 0.45);
 }
 
-.nektar-sec-badge.is-signed {
-  color: var(--text-muted);
-  background: rgba(148, 163, 184, 0.08);
-  border-color: rgba(148, 163, 184, 0.18);
-}
-
-.nektar-sec-badge.is-modified {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.1);
-  border-color: rgba(251, 191, 36, 0.25);
-  opacity: 0.85;
-}
-
-.nektar-sec-badge.is-uncommitted {
-  color: var(--text-faint);
-  background: transparent;
-  border-color: var(--background-modifier-border);
-}
-
-/* ── Inline nektarr1.* Receipt Proof Chips (razor-sharp baseline tags, zero button bloat) ── */
-.nektar-receipt-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0 2px;
-  padding: 0 7px;
-  height: 20px;
-  border-radius: 5px;
-  font-family: var(--font-interface);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  vertical-align: -2px;
-  cursor: pointer;
-  user-select: none;
-  border: 1px solid transparent;
-  transition: filter 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
-}
-
-.nektar-receipt-chip:hover {
-  filter: brightness(1.14);
-}
-
-.nektar-chip-sub {
-  font-weight: 500;
-  font-size: 10px;
-  opacity: 0.72;
-  padding-left: 5px;
-  border-left: 1px solid currentColor;
-  letter-spacing: 0.03em;
-}
-
-.nektar-receipt-chip.is-anchored {
-  color: #34d399;
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(52, 211, 153, 0.26);
-}
-
-.nektar-receipt-chip.is-denied,
-.nektar-receipt-chip.is-invalid {
+.nektar-receipt-mark.is-denied,
+.nektar-receipt-mark.is-invalid {
   color: #f87171;
-  background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(248, 113, 113, 0.28);
+  text-decoration-color: rgba(248, 113, 113, 0.45);
 }
 
-.nektar-receipt-chip.is-modified {
+.nektar-receipt-mark.is-modified {
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.1);
-  border-color: rgba(251, 191, 36, 0.28);
+  text-decoration-color: rgba(251, 191, 36, 0.45);
 }
 
 /* ── Inline [!LOCKED] Private Card (sleek 1-line recessed row when locked, clean editor when open) ── */

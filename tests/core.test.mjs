@@ -19,7 +19,8 @@ test("main.js bundle exists and contains zero remote URLs outside loopback", () 
   assert.ok(bundle.includes("127.0.0.1:18422"), "expected loopback default URL");
   assert.ok(bundle.includes("nektar-inspector-view"), "expected sidebar view registration");
   assert.ok(bundle.includes("nektar-lock-card"), "expected inline lock card");
-  assert.ok(bundle.includes("nektar-receipt-chip"), "expected inline receipt proof chip");
+  assert.ok(bundle.includes("nektar-receipt-mark"), "expected inline receipt proof mark");
+  assert.ok(bundle.includes("nektar-u-claim"), "expected underlined claim proof styling");
 });
 
 test("parsers.ts handles both 1-line and legacy multi-line [!LOCKED] stubs + nektarr1.* tokens", () => {
