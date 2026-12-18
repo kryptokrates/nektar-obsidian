@@ -1,0 +1,445 @@
+import { EditorView } from "@codemirror/view";
+import {
+  App,
+  Editor,
+  FileSystemAdapter,
+  MarkdownView,
+  Notice,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  TFile,
+} from "obsidian";
+import { NektarClient } from "./client";
+import {
+  buildLockedCardElement,
+  createLockedStubEditorExtension,
+  LockedCardDeps,
+  RamSecretVault,
+} from "./lockedWidget";
+import { findLockedStubsInText } from "./parsers";
+import {
+  createProofOverlayExtension,
+  decorateReadingViewReceipts,
+  ProofDecoDeps,
+  setProofOverlayEffect,
+} from "./proofDecorations";
+import { NEKTAR_VIEW_TYPE, NektarInspectorView } from "./sidebarView";
+import { DEFAULT_SETTINGS, LockedStubOverlay, NektarSettings, NoteProofOverlay } from "./types";
+
+export default class NektarObsidianPlugin extends Plugin {
+  settings: NektarSettings = { ...DEFAULT_SETTINGS };
+  client!: NektarClient;
+  ramVault!: RamSecretVault;
+
+  private activeSpace: string | null = null;
+  private activeOverlay: NoteProofOverlay | null = null;
+  private statusBarEl!: HTMLElement;
+  private refreshTimer: number | null = null;
+  private relockInterval: number | null = null;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.client = new NektarClient(() => this.settings);
+    this.ramVault = new RamSecretVault(() => Math.max(1, this.settings.autoRelockMinutes) * 60_000);
+
+    const lockedDeps: LockedCardDeps = {
+      app: this.app,
+      client: this.client,
+      ramVault: this.ramVault,
+      getStubMeta: (space: string, seq: number): LockedStubOverlay | undefined =>
+        this.activeOverlay?.lockedStubs?.find((s) => s.space === space && s.seq === seq),
+      onRefreshNeeded: () => {
+        this.scheduleRefresh(120);
+      },
+    };
+
+    const proofDeps: ProofDecoDeps = {
+      app: this.app,
+      client: this.client,
+      showSectionBadges: () => this.settings.showSectionBadges,
+      showInlineReceipts: () => this.settings.showInlineReceipts,
+    };
+
+    this.registerEditorExtension([
+      createLockedStubEditorExtension(lockedDeps),
+      ...createProofOverlayExtension(proofDeps),
+    ]);
+
+    // Reading View support for both [!LOCKED] RAM cards and inline nektarr1.* receipt chips
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      const quotes = el.querySelectorAll("blockquote, .callout[data-callout='locked']");
+      quotes.forEach((node) => {
+        const rawText = (node.textContent || "").trim();
+        const refMatch = /([a-zA-Z0-9._/-]+)#([0-9]+)/.exec(rawText);
+        const ehMatch = /eh:([0-9a-fA-F]{8,64})/i.exec(rawText);
+        const isLockedCallout =
+          node.getAttribute("data-callout")?.toLowerCase() === "locked" ||
+          rawText.toUpperCase().includes("[!LOCKED]") ||
+          rawText.includes("Encrypted in Nektar") ||
+          rawText.includes("Sealed in Nektar");
+        if (isLockedCallout && refMatch) {
+          const seq = Number.parseInt(refMatch[2], 10);
+          if (Number.isFinite(seq) && seq > 0) {
+            const card = buildLockedCardElement(
+              lockedDeps,
+              refMatch[1],
+              seq,
+              ehMatch ? ehMatch[1].toLowerCase() : ""
+            );
+            node.replaceWith(card);
+          }
+        }
+      });
+
+      if (ctx.sourcePath === this.app.workspace.getActiveFile()?.path) {
+        decorateReadingViewReceipts(el, proofDeps, this.activeOverlay);
+      }
+    });
+
+    // Native right-sidebar Nektar Inspector
+    this.registerView(
+      NEKTAR_VIEW_TYPE,
+      (leaf) =>
+        new NektarInspectorView(leaf, {
+          client: this.client,
+          lockedDeps,
+          getActiveSpace: () => this.activeSpace,
+          getActiveOverlay: () => this.activeOverlay,
+          getVaultBasePath: () => this.getVaultBasePath(),
+          refreshActiveNote: () => this.refreshActiveNoteNow(),
+          connectCurrentVault: () => this.connectCurrentVault(),
+        })
+    );
+
+    this.addRibbonIcon("shield-check", "Open Nektar Inspector", () => {
+      void this.activateInspectorView();
+    });
+
+    this.statusBarEl = this.addStatusBarItem();
+    this.statusBarEl.addClass("nektar-status-bar");
+    this.statusBarEl.setText("🔒 Nektar…");
+    this.statusBarEl.addEventListener("click", () => {
+      void this.activateInspectorView();
+    });
+
+    // Commands
+    this.addCommand({
+      id: "nektar-lock-selection",
+      name: "Lock selected text in Nektar (> [!LOCK])",
+      editorCallback: (editor: Editor) => {
+        const sel = editor.getSelection();
+        if (!sel.trim()) {
+          new Notice("Select text first to seal it into Nektar.");
+          return;
+        }
+        const quoted = sel
+          .replace(/\r\n/g, "\n")
+          .split("\n")
+          .map((ln) => (ln.trim() ? `> ${ln}` : ">"))
+          .join("\n");
+        editor.replaceSelection(`> [!LOCK]\n${quoted}\n`);
+        new Notice("Marked > [!LOCK] — Nektar will encrypt & replace on save.");
+      },
+    });
+
+    this.addCommand({
+      id: "nektar-verify-active-note",
+      name: "Verify active note proofs",
+      callback: async () => {
+        await this.refreshActiveNoteNow();
+        if (this.activeOverlay) {
+          const s = this.activeOverlay.summary;
+          new Notice(
+            `Nektar: ${s.verifiedSections} verified section(s), ${s.lockedCount} locked, ${s.verifiedReceipts} valid receipt(s).`
+          );
+        }
+      },
+    });
+
+    this.addCommand({
+      id: "nektar-open-inspector",
+      name: "Open Nektar Inspector",
+      callback: () => {
+        void this.activateInspectorView();
+      },
+    });
+
+    this.addCommand({
+      id: "nektar-relock-all",
+      name: "Re-lock all revealed secrets in RAM",
+      callback: () => {
+        this.ramVault.clearAll();
+        this.forceEditorRefresh();
+        void this.refreshSidebar();
+        new Notice("All revealed Nektar secrets cleared from RAM.");
+      },
+    });
+
+    this.addCommand({
+      id: "nektar-anchor-space",
+      name: "Anchor this Space on BSV",
+      callback: async () => {
+        if (!this.activeSpace) {
+          new Notice("Connect this vault to Nektar first.");
+          return;
+        }
+        try {
+          const res = await this.client.anchorSpace(this.activeSpace);
+          new Notice(res.txid ? `BSV Anchor submitted: ${res.txid.slice(0, 16)}…` : "BSV Anchor queued.");
+          this.scheduleRefresh(500);
+        } catch (err) {
+          new Notice(`Anchor failed: ${(err as Error).message}`);
+        }
+      },
+    });
+
+    this.addCommand({
+      id: "nektar-connect-vault",
+      name: "Connect current vault to Nektar",
+      callback: () => {
+        void this.connectCurrentVault();
+      },
+    });
+
+    this.addSettingTab(new NektarSettingTab(this.app, this));
+
+    // Auto-clear revealed RAM secrets on tab switch + refresh proofs on open/edit
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", () => {
+        this.ramVault.clearAll();
+        this.scheduleRefresh(150);
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("editor-change", () => {
+        this.scheduleRefresh(400);
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        if (file instanceof TFile && file.path === this.app.workspace.getActiveFile()?.path) {
+          this.scheduleRefresh(300);
+        }
+      })
+    );
+
+    // Periodic RAM auto-relock sweep every 30s
+    this.relockInterval = window.setInterval(() => {
+      if (this.ramVault.pruneExpired()) {
+        this.forceEditorRefresh();
+        void this.refreshSidebar();
+      }
+    }, 30_000);
+
+    this.app.workspace.onLayoutReady(async () => {
+      await this.resolveVaultSpace();
+      await this.refreshActiveNoteNow();
+    });
+  }
+
+  onunload(): void {
+    this.ramVault?.clearAll();
+    if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    if (this.relockInterval !== null) window.clearInterval(this.relockInterval);
+  }
+
+  getVaultBasePath(): string {
+    const adapter = this.app.vault.adapter;
+    if (adapter instanceof FileSystemAdapter) {
+      return adapter.getBasePath();
+    }
+    return "";
+  }
+
+  async resolveVaultSpace(): Promise<void> {
+    const basePath = this.getVaultBasePath();
+    if (!basePath) return;
+    try {
+      this.activeSpace = await this.client.resolveSpaceForVaultPath(basePath);
+    } catch {
+      this.activeSpace = null;
+    }
+    this.updateStatusBar();
+  }
+
+  async connectCurrentVault(): Promise<void> {
+    const basePath = this.getVaultBasePath();
+    if (!basePath) {
+      new Notice("Cannot determine local vault folder path.");
+      return;
+    }
+    try {
+      const res = await this.client.attachVault(basePath);
+      this.activeSpace = res.vault.space;
+      new Notice(`Connected vault to Nektar Space "${this.activeSpace}".`);
+      await this.refreshActiveNoteNow();
+    } catch (err) {
+      new Notice(`Connect failed: ${(err as Error).message}`);
+    }
+  }
+
+  scheduleRefresh(delayMs = 350): void {
+    if (this.refreshTimer !== null) {
+      window.clearTimeout(this.refreshTimer);
+    }
+    this.refreshTimer = window.setTimeout(() => {
+      this.refreshTimer = null;
+      void this.refreshActiveNoteNow();
+    }, delayMs);
+  }
+
+  async refreshActiveNoteNow(): Promise<void> {
+    if (!this.activeSpace) {
+      await this.resolveVaultSpace();
+    }
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const file = view?.file || this.app.workspace.getActiveFile();
+    if (!file || !this.activeSpace) {
+      this.activeOverlay = null;
+      this.updateStatusBar();
+      await this.refreshSidebar();
+      return;
+    }
+    try {
+      const content = view ? view.editor.getValue() : await this.app.vault.cachedRead(file);
+      const ov = await this.client.proofOverlay(this.activeSpace, file.path, content);
+      this.activeOverlay = ov;
+      this.pushOverlayToActiveEditor(ov);
+    } catch {
+      this.activeOverlay = null;
+    }
+    this.updateStatusBar();
+    await this.refreshSidebar();
+  }
+
+  private pushOverlayToActiveEditor(ov: NoteProofOverlay | null): void {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const cm = (view?.editor as unknown as { cm?: EditorView })?.cm;
+    if (cm) {
+      cm.dispatch({ effects: setProofOverlayEffect.of(ov) });
+    }
+  }
+
+  private forceEditorRefresh(): void {
+    this.pushOverlayToActiveEditor(this.activeOverlay);
+  }
+
+  private updateStatusBar(): void {
+    if (!this.statusBarEl) return;
+    if (!this.activeSpace) {
+      this.statusBarEl.setText("🔒 Nektar (disconnected)");
+      return;
+    }
+    const ov = this.activeOverlay;
+    if (!ov) {
+      this.statusBarEl.setText(`🔒 Nektar · ${this.activeSpace}`);
+      return;
+    }
+    const s = ov.summary;
+    const parts: string[] = [];
+    if (s.verifiedSections > 0) parts.push(`${s.verifiedSections} ✓`);
+    if (s.modifiedSections > 0) parts.push(`${s.modifiedSections} edited`);
+    if (s.lockedCount > 0) parts.push(`${s.lockedCount} 🔒`);
+    if (s.verifiedReceipts > 0) parts.push(`${s.verifiedReceipts} proof`);
+    if (s.invalidReceipts > 0) parts.push(`${s.invalidReceipts} ⚠`);
+    if (s.latestAnchorTxid) parts.push("BSV");
+    this.statusBarEl.setText(`Nektar · ${parts.length ? parts.join(" · ") : this.activeSpace}`);
+  }
+
+  async activateInspectorView(): Promise<void> {
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType(NEKTAR_VIEW_TYPE)[0];
+    if (!leaf) {
+      const right = workspace.getRightLeaf(false);
+      if (!right) return;
+      leaf = right;
+      await leaf.setViewState({ type: NEKTAR_VIEW_TYPE, active: true });
+    }
+    workspace.revealLeaf(leaf);
+    await this.refreshSidebar();
+  }
+
+  private async refreshSidebar(): Promise<void> {
+    for (const leaf of this.app.workspace.getLeavesOfType(NEKTAR_VIEW_TYPE)) {
+      if (leaf.view instanceof NektarInspectorView) {
+        await leaf.view.render();
+      }
+    }
+  }
+
+  async loadSettings(): Promise<void> {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+    await this.resolveVaultSpace();
+    await this.refreshActiveNoteNow();
+  }
+}
+
+class NektarSettingTab extends PluginSettingTab {
+  plugin: NektarObsidianPlugin;
+
+  constructor(app: App, plugin: NektarObsidianPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+    containerEl.createEl("h2", { text: "Nektar — Local Proofs & Encrypted Vault" });
+
+    new Setting(containerEl)
+      .setName("Local Nektar daemon URL")
+      .setDesc("Loopback only (default http://127.0.0.1:18422 mainnet, :18432 testnet).")
+      .addText((text) =>
+        text
+          .setPlaceholder("http://127.0.0.1:18422")
+          .setValue(this.plugin.settings.memoryUrl)
+          .onChange(async (val) => {
+            this.plugin.settings.memoryUrl = val.trim() || DEFAULT_SETTINGS.memoryUrl;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Auto-relock timeout (minutes)")
+      .setDesc("Revealed [!LOCKED] secrets clear automatically from Obsidian RAM after this many minutes.")
+      .addSlider((slider) =>
+        slider
+          .setLimits(1, 30, 1)
+          .setValue(this.plugin.settings.autoRelockMinutes)
+          .setDynamicTooltip()
+          .onChange(async (val) => {
+            this.plugin.settings.autoRelockMinutes = val;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Show verified section proof badges")
+      .setDesc("Display subtle ✓ Verified / ● Edited badges next to note sections.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.showSectionBadges).onChange(async (val) => {
+          this.plugin.settings.showSectionBadges = val;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Show inline nektarr1.* proof chips")
+      .setDesc("Render verified Robot Judge & Memory receipt tokens as clickable inline chips.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.showInlineReceipts).onChange(async (val) => {
+          this.plugin.settings.showInlineReceipts = val;
+          await this.plugin.saveSettings();
+        })
+      );
+  }
+}
+
+export { findLockedStubsInText };

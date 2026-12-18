@@ -1,0 +1,28 @@
+{
+  "name": "nektar-obsidian",
+  "version": "0.1.0",
+  "description": "Native Obsidian plugin for Nektar — in-RAM encrypted [!LOCKED] notes, inline Merkle/BSV proof badges, nektarr1.* receipt chips, Git branches, and active Robot Judge rules.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "nektar",
+    "encryption",
+    "merkle",
+    "proofs",
+    "bsv"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/state": "^6.4.1",
+    "@codemirror/view": "^6.28.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.24.0",
+    "obsidian": "^1.7.2",
+    "typescript": "^5.6.0"
+  }
+}

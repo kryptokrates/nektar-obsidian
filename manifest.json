@@ -1,0 +1,10 @@
+{
+  "id": "nektar",
+  "name": "Nektar",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "In-RAM encrypted [!LOCKED] blocks, verified Merkle/BSV proof badges, inline nektarr1.* receipt checks, Git branches & Robot Judge rules — natively inside Obsidian.",
+  "author": "kryptokrates",
+  "authorUrl": "https://github.com/kryptokrates/nektar",
+  "isDesktopOnly": true
+}

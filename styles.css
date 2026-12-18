@@ -1,0 +1,421 @@
+/* Nektar Native Obsidian Plugin Styles (adapts automatically to Obsidian Light & Dark themes) */
+
+.nektar-lock-card {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--color-orange, #f59e0b);
+  background: var(--background-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nektar-lock-card.is-revealed {
+  border-left-color: var(--color-green, #22c55e);
+  background: var(--background-secondary-alt, var(--background-secondary));
+}
+
+.nektar-lock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nektar-lock-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
+.nektar-lock-ref {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  background: var(--background-primary);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.nektar-lock-sub {
+  font-size: 0.82em;
+  color: var(--text-muted);
+}
+
+.nektar-lock-actions,
+.nektar-lock-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nektar-lock-editor {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: 0.88em;
+  line-height: 1.5;
+}
+
+.nektar-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.8em;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.nektar-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+}
+
+.nektar-btn-accent {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+}
+
+.nektar-btn-danger {
+  color: var(--color-red, #ef4444);
+  border-color: rgba(239, 68, 68, 0.35);
+  margin-left: auto;
+}
+
+/* Inline Section Proof Pills & Subtle Left Accent */
+.nektar-line-verified-bsv {
+  box-shadow: inset 2px 0 0 var(--color-green, #22c55e);
+  padding-left: 6px !important;
+}
+
+.nektar-line-verified {
+  box-shadow: inset 2px 0 0 var(--color-cyan, #06b6d4);
+  padding-left: 6px !important;
+}
+
+.nektar-line-modified {
+  box-shadow: inset 2px 0 0 var(--color-orange, #f59e0b);
+  padding-left: 6px !important;
+}
+
+.nektar-inline-pill,
+.nektar-receipt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.nektar-receipt-chip {
+  margin: 0 2px;
+}
+
+.nektar-inline-pill.is-anchored,
+.nektar-receipt-chip.is-anchored {
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--color-green, #22c55e);
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.nektar-inline-pill.is-signed {
+  background: rgba(6, 182, 212, 0.14);
+  color: var(--color-cyan, #06b6d4);
+  border-color: rgba(6, 182, 212, 0.35);
+}
+
+.nektar-inline-pill.is-modified,
+.nektar-receipt-chip.is-modified {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--color-orange, #f59e0b);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.nektar-inline-pill.is-uncommitted {
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  border-color: var(--background-modifier-border);
+}
+
+.nektar-receipt-chip.is-denied,
+.nektar-receipt-chip.is-invalid {
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--color-red, #ef4444);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* Shared Pills, Modal & Sidebar */
+.nektar-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nektar-pill.is-ok {
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--color-green, #22c55e);
+}
+
+.nektar-pill.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--color-orange, #f59e0b);
+}
+
+.nektar-pill.is-err {
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--color-red, #ef4444);
+}
+
+.nektar-pill.is-muted {
+  background: var(--background-primary-alt);
+  color: var(--text-muted);
+}
+
+.nektar-modal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.nektar-kv-grid {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  font-size: 0.88em;
+}
+
+.nektar-kv-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.nektar-kv-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  word-break: break-all;
+}
+
+.nektar-truth-note {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+
+.nektar-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.nektar-code-block {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+
+.nektar-mini-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+/* Sidebar */
+.nektar-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 10px;
+  gap: 10px;
+}
+
+.nektar-sb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nektar-sb-brand {
+  font-weight: 700;
+  font-size: 1.05em;
+}
+
+.nektar-sb-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.nektar-sb-tab {
+  padding: 5px 4px;
+  font-size: 11.5px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.nektar-sb-tab.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.nektar-sb-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nektar-sb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nektar-sb-space {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+}
+
+.nektar-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.nektar-stat-box {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  text-align: center;
+}
+
+.nektar-stat-val {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.nektar-stat-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.nektar-sb-subhead {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.nektar-sb-row {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nektar-sb-row.is-clickable {
+  cursor: pointer;
+}
+
+.nektar-sb-row.is-clickable:hover {
+  border-color: var(--interactive-accent);
+}
+
+.nektar-sb-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nektar-sb-row-title {
+  font-weight: 600;
+  font-size: 0.9em;
+}
+
+.nektar-sb-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.nektar-sb-code {
+  font-size: 11px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.nektar-sb-path-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.nektar-muted-msg {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.nektar-empty-card {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nektar-status-bar {
+  cursor: pointer;
+  font-size: 12px;
+}
