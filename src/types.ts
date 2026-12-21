@@ -1,5 +1,6 @@
 export interface NektarSettings {
   memoryUrl: string;
+  space: string;
   testnet: boolean;
   autoRelockMinutes: number;
   showSectionBadges: boolean;
@@ -8,18 +9,37 @@ export interface NektarSettings {
 
 export const DEFAULT_SETTINGS: NektarSettings = {
   memoryUrl: "http://127.0.0.1:18422",
+  space: "",
   testnet: false,
   autoRelockMinutes: 5,
   showSectionBadges: true,
   showInlineReceipts: true,
 };
 
-export interface AttachedVault {
-  path: string;
+export interface SpaceSummary {
+  repo: string;
+  state?: string;
+  headCommit?: string;
+}
+
+export interface IngestResult {
+  ok: boolean;
+  repo: string;
+  branch: string;
+  committedFiles: number;
+  createdFragments: number;
+  siphonedLocks: number;
+  headCommit?: string;
+}
+
+export interface MaterializeResult {
+  ok: boolean;
   space: string;
   branch: string;
-  attachedAt: number;
-  watching?: boolean;
+  format: string;
+  outPath: string;
+  materializedFiles?: string[];
+  redactedLocks: number;
 }
 
 export interface SectionProofOverlay {

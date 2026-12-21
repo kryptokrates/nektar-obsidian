@@ -140,7 +140,7 @@ export default class NektarObsidianPlugin extends Plugin {
           .map((ln) => (ln.trim() ? `> ${ln}` : ">"))
           .join("\n");
         editor.replaceSelection(`> [!LOCK]\n${quoted}\n`);
-        new Notice("Marked > [!LOCK] — Nektar will encrypt & replace on save.");
+        new Notice("Marked > [!LOCK] — run 'Nektar: Ingest vault into Nektar Space' to seal it.");
       },
     });
 
@@ -197,7 +197,7 @@ export default class NektarObsidianPlugin extends Plugin {
 
     this.addCommand({
       id: "nektar-connect-vault",
-      name: "Connect current vault to Nektar",
+      name: "Ingest current vault into Nektar Space",
       callback: () => {
         void this.connectCurrentVault();
       },
@@ -254,12 +254,18 @@ export default class NektarObsidianPlugin extends Plugin {
   }
 
   async resolveVaultSpace(): Promise<void> {
+    const configured = (this.settings.space || "").trim();
+    if (configured) {
+      this.activeSpace = configured;
+      this.updateStatusBar();
+      return;
+    }
     const basePath = this.getVaultBasePath();
     if (!basePath) return;
     try {
       this.activeSpace = await this.client.resolveSpaceForVaultPath(basePath);
     } catch {
-      this.activeSpace = null;
+      this.activeSpace = this.client.readManifestSpace(basePath);
     }
     this.updateStatusBar();
   }
@@ -271,12 +277,12 @@ export default class NektarObsidianPlugin extends Plugin {
       return;
     }
     try {
-      const res = await this.client.attachVault(basePath);
-      this.activeSpace = res.vault.space;
-      new Notice(`Connected vault to Nektar Space "${this.activeSpace}".`);
+      const res = await this.client.ingestDir(basePath, this.settings.space);
+      this.activeSpace = res.repo;
+      new Notice(`Ingested ${res.committedFiles} file(s) into Nektar Space "${this.activeSpace}" (${res.siphonedLocks} lock(s)).`);
       await this.refreshActiveNoteNow();
     } catch (err) {
-      new Notice(`Connect failed: ${(err as Error).message}`);
+      new Notice(`Ingest failed (set NEKTAR_ALLOWED_ORIGINS=app://obsidian.md on nektar-memory): ${(err as Error).message}`);
     }
   }
 
@@ -395,13 +401,26 @@ class NektarSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Local Nektar daemon URL")
-      .setDesc("Loopback only (default http://127.0.0.1:18422 mainnet, :18432 testnet).")
+      .setDesc("Loopback only (default http://127.0.0.1:18422 mainnet, :18432 testnet). Start nektar-memory with NEKTAR_ALLOWED_ORIGINS=app://obsidian.md.")
       .addText((text) =>
         text
           .setPlaceholder("http://127.0.0.1:18422")
           .setValue(this.plugin.settings.memoryUrl)
           .onChange(async (val) => {
             this.plugin.settings.memoryUrl = val.trim() || DEFAULT_SETTINGS.memoryUrl;
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Nektar Space override")
+      .setDesc("Optional Space name. When blank, auto-reads .nektar-materialize.json or matches the folder name.")
+      .addText((text) =>
+        text
+          .setPlaceholder("auto (from manifest or folder)")
+          .setValue(this.plugin.settings.space)
+          .onChange(async (val) => {
+            this.plugin.settings.space = val.trim();
             await this.plugin.saveSettings();
           })
       );

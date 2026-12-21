@@ -21,6 +21,11 @@ test("main.js bundle exists and contains zero remote URLs outside loopback", () 
   assert.ok(bundle.includes("nektar-lock-card"), "expected inline lock card");
   assert.ok(bundle.includes("nektar-receipt-mark"), "expected inline receipt proof mark");
   assert.ok(bundle.includes("nektar-u-claim"), "expected underlined claim proof styling");
+  assert.ok(bundle.includes("/v1/ingest"), "expected v1.0.2 fragment-first /v1/ingest call");
+  assert.ok(bundle.includes("/v1/spaces"), "expected v1.0.2 /v1/spaces lookup");
+  assert.ok(bundle.includes(".nektar-materialize.json"), "expected materialize manifest auto-detection");
+  assert.ok(!bundle.includes("/v1/vaults/attach"), "must not call removed /v1/vaults/attach endpoint");
+  assert.ok(!bundle.includes('"/v1/vaults"'), "must not call removed /v1/vaults endpoint");
 });
 
 test("parsers.ts handles both 1-line and legacy multi-line [!LOCKED] stubs + nektarr1.* tokens", () => {

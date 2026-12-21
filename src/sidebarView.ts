@@ -94,9 +94,9 @@ export class NektarInspectorView extends ItemView {
     if (!space && this.activeTab !== "rules") {
       const box = this.bodyEl.createDiv({ cls: "nektar-empty-card" });
       box.createEl("p", {
-        text: "This Obsidian vault is not connected to your local Nektar daemon yet.",
+        text: "No matching Nektar Space found yet (fragments stay source of truth). Ingest this folder or set a Space in plugin settings.",
       });
-      const btn = box.createEl("button", { cls: "nektar-btn nektar-btn-accent", text: "Connect Vault to Nektar" });
+      const btn = box.createEl("button", { cls: "nektar-btn nektar-btn-accent", text: "Ingest Vault into Nektar" });
       btn.addEventListener("click", async () => {
         btn.disabled = true;
         await this.host.connectCurrentVault();

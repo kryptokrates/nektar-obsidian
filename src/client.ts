@@ -3,14 +3,16 @@ import * as os from "os";
 import * as path from "path";
 import { isLoopbackUrl } from "./parsers";
 import type {
-  AttachedVault,
+  IngestResult,
   LockedVaultItem,
+  MaterializeResult,
   NektarSettings,
   NoteProofOverlay,
   RulebookSchemaSummary,
   SpaceBranchInfo,
   SpaceCommitInfo,
   SpaceDiffChange,
+  SpaceSummary,
   UnlockVaultItemResult,
 } from "./types";
 
@@ -103,28 +105,44 @@ export class NektarClient {
     }
   }
 
-  async listAttachedVaults(): Promise<AttachedVault[]> {
-    const res = await this.request<{ vaults?: AttachedVault[] }>("GET", "/v1/vaults");
-    return Array.isArray(res.vaults) ? res.vaults : [];
+  async listSpaces(): Promise<SpaceSummary[]> {
+    const res = await this.request<{ spaces?: SpaceSummary[] }>("GET", "/v1/spaces");
+    return Array.isArray(res.spaces) ? res.spaces : [];
   }
 
-  async attachVault(vaultPath: string, space?: string): Promise<{ vault: AttachedVault }> {
-    const res = await this.request<{ result: { vault: AttachedVault } }>("POST", "/v1/vaults/attach", {
-      path: vaultPath,
-      space: space || "",
+  async ingestDir(vaultPath: string, space?: string): Promise<IngestResult> {
+    return this.request<IngestResult>("POST", "/v1/ingest", {
+      source: vaultPath,
+      repo: (space || "").trim() || deriveSpaceSlug(vaultPath),
     });
-    return res.result;
+  }
+
+  async materializeDir(vaultPath: string, space: string, format = "obsidian"): Promise<MaterializeResult> {
+    return this.request<MaterializeResult>("POST", "/v1/materialize", {
+      space,
+      outPath: vaultPath,
+      format,
+    });
+  }
+
+  readManifestSpace(vaultBasePath: string): string | null {
+    const manifestPath = path.join(vaultBasePath, ".nektar-materialize.json");
+    try {
+      if (!fs.existsSync(manifestPath)) return null;
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { space?: unknown };
+      return typeof parsed.space === "string" && parsed.space.trim() ? parsed.space.trim() : null;
+    } catch {
+      return null;
+    }
   }
 
   async resolveSpaceForVaultPath(vaultBasePath: string): Promise<string | null> {
-    const normWant = normalizeFsPath(vaultBasePath);
-    const vaults = await this.listAttachedVaults();
-    for (const v of vaults) {
-      if (normalizeFsPath(v.path) === normWant) {
-        return v.space;
-      }
-    }
-    return null;
+    const fromManifest = this.readManifestSpace(vaultBasePath);
+    if (fromManifest) return fromManifest;
+    const slug = deriveSpaceSlug(vaultBasePath);
+    const spaces = await this.listSpaces();
+    const match = spaces.find((s) => s.repo.toLowerCase() === slug.toLowerCase());
+    return match ? match.repo : null;
   }
 
   async proofOverlay(space: string, relPath: string, content: string): Promise<NoteProofOverlay> {
@@ -203,6 +221,12 @@ export class NektarClient {
   async verifyToken(token: string): Promise<Record<string, unknown>> {
     return this.request("POST", "/v1/verify", { token });
   }
+}
+
+export function deriveSpaceSlug(vaultPath: string): string {
+  const base = path.basename(path.resolve(vaultPath || "")).toLowerCase();
+  const slug = base.replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug || "personal";
 }
 
 export function normalizeFsPath(p: string): string {
