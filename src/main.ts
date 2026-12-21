@@ -279,10 +279,13 @@ export default class NektarObsidianPlugin extends Plugin {
     try {
       const res = await this.client.ingestDir(basePath, this.settings.space);
       this.activeSpace = res.repo;
-      new Notice(`Ingested ${res.committedFiles} file(s) into Nektar Space "${this.activeSpace}" (${res.siphonedLocks} lock(s)).`);
+      // Materialize back onto the vault folder (forcing overwrite only when new > [!LOCK] blocks were siphoned)
+      // so raw plaintext secrets never remain on disk and .nektar-materialize.json is registered for in-RAM Vault ops.
+      await this.client.materializeDir(basePath, res.repo, "obsidian", res.siphonedLocks > 0);
+      new Notice(`Ingested ${res.committedFiles} file(s) into Nektar Space "${this.activeSpace}" (${res.siphonedLocks} lock(s) sealed).`);
       await this.refreshActiveNoteNow();
     } catch (err) {
-      new Notice(`Ingest failed (set NEKTAR_ALLOWED_ORIGINS=app://obsidian.md on nektar-memory): ${(err as Error).message}`);
+      new Notice(`Ingest failed: ${(err as Error).message}`);
     }
   }
 

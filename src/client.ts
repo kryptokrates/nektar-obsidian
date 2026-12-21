@@ -117,11 +117,12 @@ export class NektarClient {
     });
   }
 
-  async materializeDir(vaultPath: string, space: string, format = "obsidian"): Promise<MaterializeResult> {
+  async materializeDir(vaultPath: string, space: string, format = "obsidian", force = false): Promise<MaterializeResult> {
     return this.request<MaterializeResult>("POST", "/v1/materialize", {
       space,
       outPath: vaultPath,
       format,
+      force,
     });
   }
 
@@ -139,10 +140,16 @@ export class NektarClient {
   async resolveSpaceForVaultPath(vaultBasePath: string): Promise<string | null> {
     const fromManifest = this.readManifestSpace(vaultBasePath);
     if (fromManifest) return fromManifest;
-    const slug = deriveSpaceSlug(vaultBasePath);
+    const slug = deriveSpaceSlug(vaultBasePath).toLowerCase();
     const spaces = await this.listSpaces();
-    const match = spaces.find((s) => s.repo.toLowerCase() === slug.toLowerCase());
-    return match ? match.repo : null;
+    const exact = spaces.find((s) => s.repo.toLowerCase() === slug);
+    if (exact) return exact.repo;
+    const projPrefix = `project/${slug}`;
+    const proj = spaces.find((s) => {
+      const low = s.repo.toLowerCase();
+      return low === projPrefix || low.startsWith(`${projPrefix}-`);
+    });
+    return proj ? proj.repo : null;
   }
 
   async proofOverlay(space: string, relPath: string, content: string): Promise<NoteProofOverlay> {
