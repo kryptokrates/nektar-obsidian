@@ -29,6 +29,7 @@ export class ProofInspectorModal extends Modal {
   }
 
   onOpen(): void {
+    this.titleEl.setText(this.titleText);
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("nektar-modal");
@@ -230,6 +231,7 @@ export class UnlockConfirmModal extends Modal {
   }
 
   onOpen(): void {
+    this.titleEl.setText("Unlock secret back to Markdown?");
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("nektar-modal");

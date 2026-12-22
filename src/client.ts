@@ -16,6 +16,11 @@ import type {
   UnlockVaultItemResult,
 } from "./types";
 
+export const DEFAULT_MAINNET_MEMORY_URL = "http://127.0.0.1:18422";
+export const DEFAULT_TESTNET_MEMORY_URL = "http://127.0.0.1:18432";
+export const DEFAULT_MAINNET_JUDGE_URL = "http://127.0.0.1:18420";
+export const DEFAULT_TESTNET_JUDGE_URL = "http://127.0.0.1:18430";
+
 export class NektarClient {
   private getSettings: () => NektarSettings;
 
@@ -23,33 +28,51 @@ export class NektarClient {
     this.getSettings = getSettings;
   }
 
+  getTargetNetwork(): "main" | "test" {
+    const s = this.getSettings();
+    if (s.testnet) {
+      return "test";
+    }
+    const raw = (s.memoryUrl || "").trim();
+    if (raw.includes(":18432") || raw.includes(":18430")) {
+      return "test";
+    }
+    return "main";
+  }
+
   getBaseUrl(): string {
     const s = this.getSettings();
     const raw = (s.memoryUrl || "").trim().replace(/\/+$/, "");
-    if (raw && isLoopbackUrl(raw)) {
+    if (!raw) {
+      return s.testnet ? DEFAULT_TESTNET_MEMORY_URL : DEFAULT_MAINNET_MEMORY_URL;
+    }
+    if (s.testnet && (raw === DEFAULT_MAINNET_MEMORY_URL || raw === "http://localhost:18422")) {
+      return raw.replace(":18422", ":18432");
+    }
+    if (!s.testnet && (raw === DEFAULT_TESTNET_MEMORY_URL || raw === "http://localhost:18432")) {
       return raw;
     }
-    return s.testnet ? "http://127.0.0.1:18432" : "http://127.0.0.1:18422";
+    return raw;
   }
 
-  readLocalAuthToken(): string {
+  getJudgeBaseUrl(): string {
+    return this.getTargetNetwork() === "test" ? DEFAULT_TESTNET_JUDGE_URL : DEFAULT_MAINNET_JUDGE_URL;
+  }
+
+  readLocalAuthToken(homeDir = os.homedir()): string {
     const base = this.getBaseUrl();
-    const isTest = base.includes(":18432") || this.getSettings().testnet;
-    const home = os.homedir();
-    const candidates = [
-      path.join(home, ".nektar-memory", isTest ? "test" : "main", "http-token"),
-      path.join(home, ".nektar-memory", "main", "http-token"),
-      path.join(home, ".nektar-memory", "test", "http-token"),
-    ];
-    for (const p of candidates) {
-      try {
-        if (fs.existsSync(p)) {
-          const tok = fs.readFileSync(p, "utf8").trim();
-          if (tok) return tok;
-        }
-      } catch {
-        // ignore unreadable token path
+    if (!isLoopbackUrl(base)) {
+      return "";
+    }
+    const net = this.getTargetNetwork();
+    const tokenPath = path.join(homeDir, ".nektar-memory", net, "http-token");
+    try {
+      if (fs.existsSync(tokenPath)) {
+        const tok = fs.readFileSync(tokenPath, "utf8").trim();
+        if (tok) return tok;
       }
+    } catch {
+      // ignore unreadable token path
     }
     return "";
   }
@@ -118,12 +141,23 @@ export class NektarClient {
   }
 
   async materializeDir(vaultPath: string, space: string, format = "obsidian", force = false): Promise<MaterializeResult> {
-    return this.request<MaterializeResult>("POST", "/v1/materialize", {
-      space,
-      outPath: vaultPath,
-      format,
-      force,
-    });
+    const res = await this.request<{ ok?: boolean; result?: MaterializeResult } & Partial<MaterializeResult>>(
+      "POST",
+      "/v1/materialize",
+      {
+        space,
+        outPath: vaultPath,
+        format,
+        force,
+      }
+    );
+    if (res && typeof res === "object" && res.result && typeof res.result === "object") {
+      return {
+        ...res.result,
+        ok: res.ok ?? res.result.ok ?? true,
+      };
+    }
+    return res as MaterializeResult;
   }
 
   readManifestSpace(vaultBasePath: string): string | null {

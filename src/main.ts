@@ -10,7 +10,11 @@ import {
   Setting,
   TFile,
 } from "obsidian";
-import { NektarClient } from "./client";
+import {
+  DEFAULT_MAINNET_MEMORY_URL,
+  DEFAULT_TESTNET_MEMORY_URL,
+  NektarClient,
+} from "./client";
 import {
   buildLockedCardElement,
   createLockedStubEditorExtension,
@@ -281,12 +285,16 @@ export default class NektarObsidianPlugin extends Plugin {
       this.activeSpace = res.repo;
       // Materialize back onto the vault folder (forcing overwrite only when new > [!LOCK] blocks were siphoned)
       // so raw plaintext secrets never remain on disk and .nektar-materialize.json is registered for in-RAM Vault ops.
-      await this.client.materializeDir(basePath, res.repo, "obsidian", res.siphonedLocks > 0);
+      await this.client.materializeDir(basePath, res.repo, "obsidian", Boolean(res.siphonedLocks && res.siphonedLocks > 0));
       new Notice(`Ingested ${res.committedFiles} file(s) into Nektar Space "${this.activeSpace}" (${res.siphonedLocks} lock(s) sealed).`);
       await this.refreshActiveNoteNow();
     } catch (err) {
       new Notice(`Ingest failed: ${(err as Error).message}`);
     }
+  }
+
+  async syncVaultNow(): Promise<void> {
+    return this.connectCurrentVault();
   }
 
   scheduleRefresh(delayMs = 350): void {
@@ -403,14 +411,39 @@ class NektarSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: "Nektar — Local Proofs & Encrypted Vault" });
 
     new Setting(containerEl)
+      .setName("Testnet mode (:18432 / :18430)")
+      .setDesc("Use local Testnet daemons (:18432 memory / :18430 Immune System) and isolated ~/.nektar-memory/test/ credentials without Mainnet fallback.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.testnet).onChange(async (val) => {
+          this.plugin.settings.testnet = val;
+          const cur = (this.plugin.settings.memoryUrl || "").trim().replace(/\/+$/, "");
+          if (val && (!cur || cur === DEFAULT_MAINNET_MEMORY_URL || cur === "http://localhost:18422")) {
+            this.plugin.settings.memoryUrl = cur === "http://localhost:18422"
+              ? "http://localhost:18432"
+              : DEFAULT_TESTNET_MEMORY_URL;
+          } else if (!val && (!cur || cur === DEFAULT_TESTNET_MEMORY_URL || cur === "http://localhost:18432")) {
+            this.plugin.settings.memoryUrl = cur === "http://localhost:18432"
+              ? "http://localhost:18422"
+              : DEFAULT_MAINNET_MEMORY_URL;
+          }
+          await this.plugin.saveSettings();
+          this.display();
+        })
+      );
+
+    const defaultLoopbackUrl = this.plugin.settings.testnet
+      ? DEFAULT_TESTNET_MEMORY_URL
+      : DEFAULT_MAINNET_MEMORY_URL;
+
+    new Setting(containerEl)
       .setName("Local Nektar daemon URL")
       .setDesc("Loopback only (default http://127.0.0.1:18422 mainnet, :18432 testnet). Start nektar-memory with NEKTAR_ALLOWED_ORIGINS=app://obsidian.md.")
       .addText((text) =>
         text
-          .setPlaceholder("http://127.0.0.1:18422")
+          .setPlaceholder(defaultLoopbackUrl)
           .setValue(this.plugin.settings.memoryUrl)
           .onChange(async (val) => {
-            this.plugin.settings.memoryUrl = val.trim() || DEFAULT_SETTINGS.memoryUrl;
+            this.plugin.settings.memoryUrl = val.trim() || defaultLoopbackUrl;
             await this.plugin.saveSettings();
           })
       );
