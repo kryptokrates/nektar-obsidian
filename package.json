@@ -1,7 +1,7 @@
 {
   "name": "nektar-obsidian",
-  "version": "0.1.0",
-  "description": "Native Obsidian plugin for Nektar — in-RAM encrypted [!LOCKED] notes, inline Merkle/BSV proof badges, nektarr1.* receipt chips, Git branches, and active Robot Judge rules.",
+  "version": "1.0.4",
+  "description": "Native Obsidian plugin for Nektar — in-RAM encrypted [!LOCKED] Locked Vault notes, inline Merkle/BSV proof badges, nektarr1.* receipt chips, Git branches, and active Immune System rules.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",

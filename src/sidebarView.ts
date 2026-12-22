@@ -203,7 +203,7 @@ export class NektarInspectorView extends ItemView {
   private async renderVaultTab(space: string): Promise<void> {
     this.bodyEl.createEl("p", {
       cls: "nektar-muted-msg",
-      text: "Level-80 encrypted items in this Space (including diskless secrets). Decrypted strictly in RAM.",
+      text: "Locked Vault encrypted items in this Space (including diskless secrets). Decrypted strictly in RAM.",
     });
     let items: LockedVaultItem[] = [];
     try {
@@ -296,7 +296,7 @@ export class NektarInspectorView extends ItemView {
       return;
     }
     if (!data.configured) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "Robot Judge not connected. Run `nektar up`." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "Nektar Immune System not connected. Run `nektar up`." });
       return;
     }
     if (data.warning) {
@@ -304,7 +304,7 @@ export class NektarInspectorView extends ItemView {
     }
     const books = data.rulebooks || [];
     if (books.length === 0) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active rulebooks (Tier ≤ 25) found." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active rulebooks (Public / Working Memory) found." });
       return;
     }
     for (const rb of books) {
