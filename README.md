@@ -1,6 +1,6 @@
 # Nektar for Obsidian (`nektar-obsidian`)
 
-Native Obsidian plugin for **Nektar v1.0.2+** — optional companion over Nektar's fragment-first architecture (`ingest` → Fragments → `materialize`). Zero separate browser UI, zero crypto logic in JavaScript.
+Native Obsidian plugin for **Nektar v1.2.4+** — optional companion over Nektar's fragment-first architecture (`ingest` → Fragments → `materialize`). Zero separate browser UI, zero crypto logic in JavaScript.
 
 > **Required daemon env var (opt-in CORS):** Start `nektar-memory` with `NEKTAR_ALLOWED_ORIGINS=app://obsidian.md` (comma-separated if adding more origins). By default `nektar-memory` trusts zero external app origins.
 

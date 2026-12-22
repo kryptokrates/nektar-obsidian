@@ -122,7 +122,7 @@ export class ProofInspectorModal extends Modal {
         } else {
           rbSection.createDiv({
             cls: "nektar-muted-msg",
-            text: `Rulebook "${r.shard}" is not listed under public Tier ≤ 25 rules.`,
+            text: `Rulebook "${r.shard}" is not listed under Public / Working Memory rules.`,
           });
         }
       } catch {
@@ -189,12 +189,14 @@ export class ProofInspectorModal extends Modal {
       const tiers = Object.keys(rb.rulesByTier).sort((a, b) => Number(a) - Number(b));
       const rulesList = root.createDiv({ cls: "nektar-pm-rules" });
       for (const t of tiers) {
-        const isBan = Number(t) === 0;
+        const tNum = Number(t);
+        const isBan = tNum === 0;
+        const zone = isBan ? "Public" : tNum <= 25 ? "Working Memory" : "Locked Vault";
         for (const clause of rb.rulesByTier[t] || []) {
           const row = rulesList.createDiv({ cls: "nektar-pm-rule-row" });
           row.createSpan({
             cls: `nektar-pm-tier ${isBan ? "is-ban" : ""}`,
-            text: isBan ? "Ban (L0)" : `Rule (L${t})`,
+            text: isBan ? "Ban (Public)" : `Rule (${zone})`,
           });
           row.createEl("code", { cls: "nektar-pm-clause", text: clause });
         }

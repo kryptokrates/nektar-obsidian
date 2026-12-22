@@ -1,7 +1,7 @@
 {
   "id": "nektar",
   "name": "Nektar",
-  "version": "1.0.4",
+  "version": "0.8.0",
   "minAppVersion": "1.5.0",
   "description": "In-RAM encrypted [!LOCKED] Locked Vault blocks, verified Merkle/BSV proof badges, inline nektarr1.* receipt checks, Git branches & Immune System rules — natively inside Obsidian.",
   "author": "kryptokrates",

@@ -313,13 +313,15 @@ export class NektarInspectorView extends ItemView {
       top.createEl("strong", { text: rb.shard });
       top.createSpan({ cls: "nektar-sb-meta", text: `${rb.factCount}f · ${rb.ruleCount}r · E${rb.currentEpoch}` });
       if (rb.prohibitions?.length) {
-        card.createDiv({ cls: "nektar-sb-meta", text: `Tier-0 Bans: ${rb.prohibitions.join(", ")}` });
+        card.createDiv({ cls: "nektar-sb-meta", text: `Public Bans: ${rb.prohibitions.join(", ")}` });
       }
       if (rb.rulesByTier) {
         const lines: string[] = [];
         for (const tier of Object.keys(rb.rulesByTier).sort((a, b) => Number(a) - Number(b))) {
           for (const clause of rb.rulesByTier[tier] || []) {
-            lines.push(`% [Tier ${tier}] ${clause}`);
+            const tNum = Number(tier);
+            const zone = tNum === 0 ? "Public" : tNum <= 25 ? "Working Memory" : "Locked Vault";
+            lines.push(`% [${zone}] ${clause}`);
           }
         }
         if (lines.length > 0) {
