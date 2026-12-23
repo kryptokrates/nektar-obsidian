@@ -142,3 +142,65 @@ test("ProofModal sets titleEl, Settings has Testnet toggle, and UI uses plain-En
     assert.ok(!/Tier\s*80|Level[\s-]*(?:0|25|80)|\bL80\b|Robot Judge/i.test(src), `unexpected legacy tier jargon in ${file}`);
   }
 });
+
+test("install.mjs discovers vaults, installs/merges community-plugins.json idempotently, and uninstalls cleanly", async () => {
+  const installer = await import("../install.mjs");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nektar-obs-install-test-"));
+  try {
+    const vClosed = path.join(tmpRoot, "ArchiveVault");
+    const vOpen = path.join(tmpRoot, "DailyVault");
+    fs.mkdirSync(vClosed, { recursive: true });
+    fs.mkdirSync(path.join(vOpen, ".obsidian"), { recursive: true });
+    fs.writeFileSync(
+      path.join(vOpen, ".obsidian", "community-plugins.json"),
+      JSON.stringify(["dataview", "templater"], null, 2),
+      "utf8"
+    );
+
+    const regPath = path.join(tmpRoot, "obsidian.json");
+    fs.writeFileSync(
+      regPath,
+      JSON.stringify({
+        vaults: {
+          a: { path: vClosed, ts: 9000 },
+          b: { path: vOpen, ts: 1000, open: true },
+          c: { path: path.join(tmpRoot, "DoesNotExist"), ts: 99999, open: true },
+        },
+      }),
+      "utf8"
+    );
+
+    const discovered = installer.discoverObsidianVaults({ registryPath: regPath });
+    assert.deepEqual(
+      discovered.map((v) => v.name),
+      ["DailyVault", "ArchiveVault"]
+    );
+
+    const res1 = installer.installPluginIntoVault(vOpen, { sourceDir: path.resolve("."), enable: true });
+    assert.equal(res1.enabledInCommunityPlugins, true);
+    for (const f of ["manifest.json", "main.js", "styles.css"]) {
+      assert.ok(fs.existsSync(path.join(vOpen, ".obsidian", "plugins", "nektar", f)), `missing installed ${f}`);
+    }
+    const enabled1 = JSON.parse(fs.readFileSync(path.join(vOpen, ".obsidian", "community-plugins.json"), "utf8"));
+    assert.deepEqual(enabled1, ["dataview", "templater", "nektar"]);
+
+    // Idempotent second install does not duplicate "nektar".
+    installer.installPluginIntoVault(vOpen, { sourceDir: path.resolve("."), enable: true });
+    const enabled2 = JSON.parse(fs.readFileSync(path.join(vOpen, ".obsidian", "community-plugins.json"), "utf8"));
+    assert.deepEqual(enabled2, ["dataview", "templater", "nektar"]);
+
+    // Uninstall removes plugin dir and "nektar" entry while preserving other plugins.
+    const un = installer.uninstallPluginFromVault(vOpen);
+    assert.equal(un.removedDir, true);
+    assert.equal(un.removedEntry, true);
+    assert.equal(fs.existsSync(path.join(vOpen, ".obsidian", "plugins", "nektar")), false);
+    const enabledAfter = JSON.parse(fs.readFileSync(path.join(vOpen, ".obsidian", "community-plugins.json"), "utf8"));
+    assert.deepEqual(enabledAfter, ["dataview", "templater"]);
+
+    // README no longer claims NEKTAR_ALLOWED_ORIGINS=app://obsidian.md is required.
+    const readme = fs.readFileSync(path.resolve("README.md"), "utf8");
+    assert.ok(!readme.includes("Required daemon env var"), "README must not claim NEKTAR_ALLOWED_ORIGINS is required");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
