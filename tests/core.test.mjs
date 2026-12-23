@@ -153,7 +153,7 @@ test("install.mjs discovers vaults, installs/merges community-plugins.json idemp
     fs.mkdirSync(path.join(vOpen, ".obsidian"), { recursive: true });
     fs.writeFileSync(
       path.join(vOpen, ".obsidian", "community-plugins.json"),
-      JSON.stringify(["dataview", "templater"], null, 2),
+      `\uFEFF${JSON.stringify(["dataview", "templater"], null, 2)}`,
       "utf8"
     );
 

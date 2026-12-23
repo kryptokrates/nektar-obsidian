@@ -60,7 +60,7 @@ export function discoverObsidianVaults(opts = {}) {
     if (!reg || !fs.existsSync(reg)) continue;
     let doc;
     try {
-      doc = JSON.parse(fs.readFileSync(reg, "utf8"));
+      doc = JSON.parse(fs.readFileSync(reg, "utf8").replace(/^\uFEFF/, ""));
     } catch {
       continue;
     }
@@ -97,7 +97,8 @@ export function discoverObsidianVaults(opts = {}) {
 function readCommunityPlugins(filePath) {
   if (!fs.existsSync(filePath)) return [];
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
   } catch {
     return [];
