@@ -296,7 +296,7 @@ export class NektarInspectorView extends ItemView {
       return;
     }
     if (!data.configured) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "Nektar Immune System not connected. Run `nektar up`." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "Nektar Rules not connected. Run `nektar up`." });
       return;
     }
     if (data.warning) {

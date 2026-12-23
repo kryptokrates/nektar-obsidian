@@ -3,7 +3,7 @@
   "name": "Nektar",
   "version": "1.3.0",
   "minAppVersion": "1.5.0",
-  "description": "In-RAM encrypted [!LOCKED] Locked Vault blocks, verified Merkle/BSV proof badges, inline nektarr1.* receipt checks, Git branches & Immune System rules — natively inside Obsidian.",
+  "description": "In-RAM encrypted [!LOCKED] Locked Vault blocks, verified Merkle/BSV proof badges, inline nektarr1.* receipt checks, Git branches & Rules — natively inside Obsidian.",
   "author": "kryptokrates",
   "authorUrl": "https://github.com/kryptokrates/nektar",
   "isDesktopOnly": true

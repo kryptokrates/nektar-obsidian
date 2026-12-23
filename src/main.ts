@@ -412,7 +412,7 @@ class NektarSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Testnet mode (:18432 / :18430)")
-      .setDesc("Use local Testnet daemons (:18432 memory / :18430 Immune System) and isolated ~/.nektar-memory/test/ credentials without Mainnet fallback.")
+      .setDesc("Use local Testnet daemons (:18432 memory / :18430 Rules) and isolated ~/.nektar-memory/test/ credentials without Mainnet fallback.")
       .addToggle((t) =>
         t.setValue(this.plugin.settings.testnet).onChange(async (val) => {
           this.plugin.settings.testnet = val;
@@ -487,7 +487,7 @@ class NektarSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Show inline nektarr1.* proof chips")
-      .setDesc("Render verified Nektar Immune System & Memory receipt tokens as clickable inline chips.")
+      .setDesc("Render verified Nektar Rules & Memory receipt tokens as clickable inline chips.")
       .addToggle((t) =>
         t.setValue(this.plugin.settings.showInlineReceipts).onChange(async (val) => {
           this.plugin.settings.showInlineReceipts = val;
