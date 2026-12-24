@@ -1,9 +1,12 @@
 import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type { NektarClient } from "./client";
 import { buildLockedCardElement, LockedCardDeps } from "./lockedWidget";
-import { formatFinalityShort, shortHash } from "./parsers";
+import { formatAccessZone, formatFinalityShort, shortHash } from "./parsers";
 import { ProofInspectorModal } from "./proofModal";
 import type {
+  FragmentExploreNode,
+  FragmentExploreReport,
+  FragmentListResult,
   LockedVaultItem,
   NoteProofOverlay,
   RulebookSchemaSummary,
@@ -14,7 +17,7 @@ import type {
 
 export const NEKTAR_VIEW_TYPE = "nektar-inspector-view";
 
-type TabId = "proofs" | "vault" | "branches" | "rules";
+type TabId = "proofs" | "fragments" | "vault" | "branches" | "rules";
 
 export interface SidebarHost {
   client: NektarClient;
@@ -33,6 +36,10 @@ export class NektarInspectorView extends ItemView {
   private tabButtons = new Map<TabId, HTMLButtonElement>();
   private diffBranch: string | null = null;
   private diffCache: SpaceDiffChange[] | null = null;
+  private exploreTarget: { space: string; seq: number } | null = null;
+  private exploreHistory: Array<{ space: string; seq: number }> = [];
+  private lastSpace: string | null = null;
+  private renderGen = 0;
 
   constructor(leaf: WorkspaceLeaf, host: SidebarHost) {
     super(leaf);
@@ -66,6 +73,7 @@ export class NektarInspectorView extends ItemView {
     const tabs = root.createDiv({ cls: "nektar-sb-tabs" });
     const defs: Array<{ id: TabId; label: string }> = [
       { id: "proofs", label: "Proofs" },
+      { id: "fragments", label: "Fragments" },
       { id: "vault", label: "Vault" },
       { id: "branches", label: "Branches" },
       { id: "rules", label: "Rules" },
@@ -85,12 +93,18 @@ export class NektarInspectorView extends ItemView {
 
   async render(): Promise<void> {
     if (!this.bodyEl) return;
+    const gen = ++this.renderGen;
     for (const [id, btn] of this.tabButtons.entries()) {
       btn.toggleClass("is-active", id === this.activeTab);
     }
     this.bodyEl.empty();
 
     const space = this.host.getActiveSpace();
+    if (space !== this.lastSpace) {
+      this.lastSpace = space;
+      this.exploreTarget = null;
+      this.exploreHistory = [];
+    }
     if (!space && this.activeTab !== "rules") {
       const box = this.bodyEl.createDiv({ cls: "nektar-empty-card" });
       box.createEl("p", {
@@ -108,6 +122,9 @@ export class NektarInspectorView extends ItemView {
     switch (this.activeTab) {
       case "proofs":
         this.renderProofsTab(space!);
+        break;
+      case "fragments":
+        await this.renderFragmentsTab(space!, gen);
         break;
       case "vault":
         await this.renderVaultTab(space!);
@@ -198,6 +215,247 @@ export class NektarInspectorView extends ItemView {
         }).open();
       });
     }
+  }
+
+  private navigateToFragment(space: string, seq: number, pushHistory = true): void {
+    if (!space || !Number.isFinite(seq) || seq <= 0) return;
+    if (this.exploreTarget && this.exploreTarget.space === space && this.exploreTarget.seq === seq) {
+      return;
+    }
+    if (pushHistory && this.exploreTarget) {
+      this.exploreHistory.push(this.exploreTarget);
+    }
+    this.activeTab = "fragments";
+    this.exploreTarget = { space, seq };
+    void this.render();
+  }
+
+  private zonePillClass(zoneLabel: string): string {
+    if (zoneLabel === "Locked Vault") return "is-zone-locked";
+    if (zoneLabel === "Working Memory") return "is-zone-working";
+    return "is-ok";
+  }
+
+  private async renderFragmentsTab(space: string, gen: number): Promise<void> {
+    if (this.exploreTarget) {
+      await this.renderFragmentExploreView(this.exploreTarget, gen);
+      return;
+    }
+
+    const topBar = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
+    topBar.createSpan({ cls: "nektar-sb-space", text: `Space: ${space}` });
+
+    let data: FragmentListResult;
+    try {
+      data = await this.host.client.listFragments(space);
+    } catch (err) {
+      if (gen !== this.renderGen) return;
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: `Error: ${(err as Error).message}` });
+      return;
+    }
+    if (gen !== this.renderGen) return;
+
+    const countParts = [`${data.fragments.length} shown`];
+    if (data.sealedCount > 0) countParts.push(`${data.sealedCount} sealed`);
+    topBar.createSpan({ cls: "nektar-sb-meta", text: countParts.join(" · ") });
+
+    if (data.fragments.length === 0) {
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No fragments recorded in this Space yet." });
+      return;
+    }
+
+    for (const f of data.fragments) {
+      const zoneLabel = formatAccessZone(f.accessZone);
+      const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
+      const top = row.createDiv({ cls: "nektar-sb-row-top" });
+      top.createEl("strong", { text: `#${f.seq}` });
+      top.createSpan({ cls: `nektar-pill ${this.zonePillClass(zoneLabel)}`, text: zoneLabel });
+
+      const metaParts = [f.domain || "general", `E${f.epoch || 1}`];
+      if (f.path) metaParts.push(f.path);
+      row.createDiv({ cls: "nektar-sb-meta", text: metaParts.join(" · ") });
+
+      if (f.hdp) {
+        row.createEl("code", { cls: "nektar-sb-code", text: `hdp:${shortHash(f.hdp, 16)}` });
+      }
+      if (f.visible && f.previewText) {
+        row.createDiv({ cls: "nektar-exp-snippet", text: f.previewText.slice(0, 140) });
+      } else if (!f.visible && f.sealReason) {
+        row.createDiv({ cls: "nektar-sb-meta", text: f.sealReason });
+      }
+      row.addEventListener("click", () => {
+        this.navigateToFragment(f.space || space, f.seq, false);
+      });
+    }
+  }
+
+  private async renderFragmentExploreView(target: { space: string; seq: number }, gen: number): Promise<void> {
+    const nav = this.bodyEl.createDiv({ cls: "nektar-exp-nav" });
+    const btnList = nav.createEl("button", { cls: "nektar-mini-btn", text: "← List" });
+    btnList.addEventListener("click", () => {
+      this.exploreTarget = null;
+      this.exploreHistory = [];
+      void this.render();
+    });
+    if (this.exploreHistory.length > 0) {
+      const btnBack = nav.createEl("button", { cls: "nektar-mini-btn", text: "← Back" });
+      btnBack.addEventListener("click", () => {
+        const prev = this.exploreHistory.pop() || null;
+        this.exploreTarget = prev;
+        void this.render();
+      });
+    }
+    nav.createSpan({ cls: "nektar-sb-space", text: `${target.space}#${target.seq}` });
+
+    let rep: FragmentExploreReport;
+    try {
+      rep = await this.host.client.exploreFragment(target.space, target.seq);
+    } catch (err) {
+      if (gen !== this.renderGen) return;
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: `Error: ${(err as Error).message}` });
+      return;
+    }
+    if (gen !== this.renderGen) return;
+
+    const r = rep.root || {
+      space: rep.space || target.space,
+      seq: rep.seq || target.seq,
+      hdp: "",
+      leaf: "",
+      level: 0,
+      domain: "",
+      epoch: 1,
+    };
+    const rootZone = formatAccessZone(r.zone, r.level);
+    const rootCard = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+    const rootTop = rootCard.createDiv({ cls: "nektar-sb-row-top" });
+    rootTop.createEl("strong", { text: `${r.space}#${r.seq}` });
+    const badges = rootTop.createDiv({ cls: "nektar-pm-badges" });
+    badges.createSpan({ cls: `nektar-pill ${this.zonePillClass(rootZone)}`, text: rootZone });
+    if (r.forgotten) badges.createSpan({ cls: "nektar-pill is-err", text: "Deleted" });
+    if (r.dangling) badges.createSpan({ cls: "nektar-pill is-warn", text: "Dangling" });
+    if (r.anchorTxid) badges.createSpan({ cls: "nektar-pill is-ok", text: "BSV" });
+
+    const grid = rootCard.createDiv({ cls: "nektar-kv-grid nektar-exp-kv" });
+    this.addExplorerKV(grid, "Domain", r.domain || "general");
+    this.addExplorerKV(grid, "Epoch", `E${r.epoch || 1}`);
+    if (r.class) this.addExplorerKV(grid, "Class", r.class);
+    if (r.path) this.addExplorerKV(grid, "Path", r.path);
+    if (r.hdp) this.addExplorerKV(grid, "HDP", shortHash(r.hdp, 18), r.hdp);
+    if (r.leaf) this.addExplorerKV(grid, "Leaf", shortHash(r.leaf, 18), r.leaf);
+    if (r.commitHash) this.addExplorerKV(grid, "Commit", shortHash(r.commitHash, 14), r.commitHash);
+    if (r.transitionHash) this.addExplorerKV(grid, "Transition", shortHash(r.transitionHash, 14), r.transitionHash);
+    if (r.batchN) this.addExplorerKV(grid, "Batch", `#${r.batchN}`);
+    if (r.anchorTxid) this.addExplorerKV(grid, "BSV txid", shortHash(r.anchorTxid, 18), r.anchorTxid);
+
+    if (r.text) {
+      const pre = rootCard.createEl("pre", { cls: "nektar-code-block" });
+      pre.textContent = r.text.slice(0, 1200);
+    } else if (rootZone === "Locked Vault") {
+      rootCard.createDiv({
+        cls: "nektar-sb-meta",
+        text: "Encrypted content stays hidden here. Reveal strictly in RAM from the Vault tab.",
+      });
+    }
+
+    this.renderExploreNodeList("Ancestors", rep.ancestors);
+    this.renderExploreNodeList("Descendants", rep.descendants);
+
+    if (rep.backlinks.length > 0) {
+      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `Backlinks (${rep.backlinks.length})` });
+      for (const b of rep.backlinks) {
+        const clickable = Number.isFinite(b.seq) && b.seq > 0 && Boolean(b.space);
+        const row = this.bodyEl.createDiv({ cls: `nektar-sb-row${clickable ? " is-clickable" : ""}` });
+        const top = row.createDiv({ cls: "nektar-sb-row-top" });
+        top.createEl("strong", { text: `${b.space}#${b.seq}` });
+        top.createSpan({ cls: "nektar-pill is-muted", text: b.kind || "backlink" });
+        if (b.snippet) {
+          row.createDiv({ cls: "nektar-exp-snippet", text: b.snippet.slice(0, 160) });
+        }
+        if (clickable) {
+          row.addEventListener("click", () => this.navigateToFragment(b.space, b.seq, true));
+        }
+      }
+    }
+
+    if (rep.edges.length > 0) {
+      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `Edges (${rep.edges.length})` });
+      for (const e of rep.edges) {
+        const row = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+        const top = row.createDiv({ cls: "nektar-sb-row-top" });
+        top.createEl("code", {
+          cls: "nektar-sb-code",
+          text: `${e.fromSpace}#${e.fromSeq} —${e.kind}→ ${e.toSpace}#${e.toSeq}`,
+        });
+        if (e.dangling) top.createSpan({ cls: "nektar-pill is-warn", text: "Dangling" });
+        if (e.targetHdp) row.createEl("code", { cls: "nektar-sb-code", text: `hdp:${shortHash(e.targetHdp, 14)}` });
+      }
+    }
+
+    if (rep.receipts.length > 0) {
+      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `Receipts (${rep.receipts.length})` });
+      for (const rc of rep.receipts) {
+        const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
+        const top = row.createDiv({ cls: "nektar-sb-row-top" });
+        top.createEl("code", { cls: "nektar-sb-code", text: shortHash(rc.receiptHash, 14) });
+        if (rc.tier !== undefined) {
+          const tz = formatAccessZone(undefined, rc.tier);
+          top.createSpan({ cls: `nektar-pill ${this.zonePillClass(tz)}`, text: tz });
+        }
+        row.createEl("code", { cls: "nektar-sb-code", text: shortHash(rc.token, 28) });
+        row.title = "Click to copy receipt token";
+        row.addEventListener("click", async () => {
+          await navigator.clipboard.writeText(rc.token);
+          new Notice("Copied receipt token.");
+        });
+      }
+    }
+
+    if (
+      rep.ancestors.length === 0 &&
+      rep.descendants.length === 0 &&
+      rep.backlinks.length === 0 &&
+      rep.edges.length === 0 &&
+      rep.receipts.length === 0
+    ) {
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No lineage relations or backlinks recorded for this fragment." });
+    }
+  }
+
+  private renderExploreNodeList(title: string, nodes: FragmentExploreNode[]): void {
+    if (!nodes.length) return;
+    this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `${title} (${nodes.length})` });
+    for (const n of nodes) {
+      const clickable = Number.isFinite(n.seq) && n.seq > 0 && Boolean(n.space) && !n.dangling;
+      const row = this.bodyEl.createDiv({ cls: `nektar-sb-row${clickable ? " is-clickable" : ""}` });
+      const top = row.createDiv({ cls: "nektar-sb-row-top" });
+      top.createEl("strong", { text: `${n.space}#${n.seq}` });
+      const badges = top.createDiv({ cls: "nektar-pm-badges" });
+      const relLabel = n.depth ? `${n.relation || "ref"} · d${n.depth}` : n.relation || "ref";
+      badges.createSpan({ cls: "nektar-pill is-muted", text: relLabel });
+      if (n.level !== undefined) {
+        const z = formatAccessZone(undefined, n.level);
+        badges.createSpan({ cls: `nektar-pill ${this.zonePillClass(z)}`, text: z });
+      }
+      if (n.dangling) badges.createSpan({ cls: "nektar-pill is-warn", text: "Dangling" });
+      if (n.forgotten) badges.createSpan({ cls: "nektar-pill is-err", text: "Deleted" });
+
+      const metaParts = [n.domain || "general", `E${n.epoch || 1}`];
+      if (n.path) metaParts.push(n.path);
+      row.createDiv({ cls: "nektar-sb-meta", text: metaParts.join(" · ") });
+      if (n.hdp) row.createEl("code", { cls: "nektar-sb-code", text: `hdp:${shortHash(n.hdp, 14)}` });
+      if (n.snippet) row.createDiv({ cls: "nektar-exp-snippet", text: n.snippet.slice(0, 160) });
+      if (clickable) {
+        row.addEventListener("click", () => this.navigateToFragment(n.space, n.seq, true));
+      }
+    }
+  }
+
+  private addExplorerKV(grid: HTMLElement, label: string, display: string, title?: string): void {
+    grid.createDiv({ cls: "nektar-kv-label", text: label });
+    const val = grid.createDiv({ cls: "nektar-kv-val" });
+    const el = val.createEl("code", { text: display });
+    if (title) el.title = title;
   }
 
   private async renderVaultTab(space: string): Promise<void> {

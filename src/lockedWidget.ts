@@ -2,7 +2,7 @@ import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from "@codemirror/view";
 import { App, Notice } from "obsidian";
 import type { NektarClient } from "./client";
-import { findLockedStubsInText, formatFinalityShort } from "./parsers";
+import { findLockedStubsInText, formatFinalityShort, shortHash } from "./parsers";
 import type { LockedStubOverlay } from "./types";
 
 const SVG_LOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
@@ -14,6 +14,10 @@ interface RevealedEntry {
   text: string;
   diskRelPath: string;
   canUnlockToDisk: boolean;
+  hdp?: string;
+  leaf?: string;
+  supersedes?: number;
+  prevSpace?: string;
   expiresAt: number;
 }
 
@@ -44,12 +48,23 @@ export class RamSecretVault {
     return entry;
   }
 
-  set(space: string, seq: number, text: string, diskRelPath: string, canUnlockToDisk: boolean): void {
+  set(
+    space: string,
+    seq: number,
+    text: string,
+    diskRelPath: string,
+    canUnlockToDisk: boolean,
+    meta?: { hdp?: string; leaf?: string; supersedes?: number; prevSpace?: string }
+  ): void {
     const ttl = Math.max(30_000, this.getTimeoutMs());
     this.cache.set(this.key(space, seq), {
       text,
       diskRelPath,
       canUnlockToDisk,
+      hdp: meta?.hdp,
+      leaf: meta?.leaf,
+      supersedes: meta?.supersedes,
+      prevSpace: meta?.prevSpace,
       expiresAt: Date.now() + ttl,
     });
   }
@@ -107,21 +122,50 @@ export function buildLockedCardElement(
   ehPrefix: string,
   inEditor = false
 ): HTMLElement {
+  let curSpace = space;
+  let curSeq = seq;
+  let curEh = ehPrefix;
+
   const card = document.createElement("div");
   card.className = `nektar-lock-card${inEditor ? " is-in-editor" : ""}`;
-  card.setAttribute("data-nektar-ref", `${space}#${seq}`);
+  card.setAttribute("data-nektar-ref", `${curSpace}#${curSeq}`);
+
+  const enrichProofMeta = async (targetSpace: string, targetSeq: number) => {
+    try {
+      const explored = await deps.client.exploreFragment(targetSpace, targetSeq);
+      const current = deps.ramVault.get(targetSpace, targetSeq);
+      if (!current || curSpace !== targetSpace || curSeq !== targetSeq) return;
+      const ancestor = explored.ancestors.find((a) => a.relation === "ancestor" || a.relation === "supersedes");
+      const hdp = current.hdp || explored.root?.hdp || "";
+      const leaf = current.leaf || explored.root?.leaf || "";
+      const supersedes = current.supersedes || ancestor?.seq;
+      const prevSpace = current.prevSpace || ancestor?.space;
+      if (hdp || leaf || supersedes) {
+        deps.ramVault.set(targetSpace, targetSeq, current.text, current.diskRelPath, current.canUnlockToDisk, {
+          hdp,
+          leaf,
+          supersedes,
+          prevSpace,
+        });
+        render();
+      }
+    } catch {
+      // Optional metadata enrichment; ignore if daemon endpoint unavailable.
+    }
+  };
 
   const render = () => {
     card.innerHTML = "";
-    const revealed = deps.ramVault.get(space, seq);
-    const meta = deps.getStubMeta(space, seq);
+    card.setAttribute("data-nektar-ref", `${curSpace}#${curSeq}`);
+    const revealed = deps.ramVault.get(curSpace, curSeq);
+    const meta = deps.getStubMeta(curSpace, curSeq);
 
     const head = document.createElement("div");
     head.className = "nektar-lock-head";
 
     const left = document.createElement("div");
     left.className = "nektar-lock-title";
-    left.title = `${space}#${seq}${ehPrefix ? ` · eh:${ehPrefix}` : ""} · Encrypted locally in Nektar (never stored in plaintext on disk)`;
+    left.title = `${curSpace}#${curSeq}${curEh ? ` · eh:${curEh}` : ""} · Encrypted locally in Nektar (never stored in plaintext on disk)`;
 
     const icon = document.createElement("span");
     icon.className = `nektar-lock-icon ${revealed ? "is-open" : ""}`;
@@ -140,8 +184,15 @@ export function buildLockedCardElement(
 
     const ref = document.createElement("span");
     ref.className = "nektar-lock-ref";
-    ref.textContent = revealed ? "not on disk" : `#${seq}`;
+    ref.textContent = `${curSpace}#${curSeq}`;
     left.appendChild(ref);
+
+    if (revealed) {
+      const ramTag = document.createElement("span");
+      ramTag.className = "nektar-micro-tag is-ok";
+      ramTag.textContent = "not on disk";
+      left.appendChild(ramTag);
+    }
 
     if (meta?.finality && (meta.finality === "block_settled" || meta.finality === "mempool_accepted")) {
       const fin = document.createElement("span");
@@ -165,15 +216,26 @@ export function buildLockedCardElement(
         busy = true;
         btnReveal.classList.add("is-busy");
         try {
-          const item = await deps.client.readLockedItem(space, seq);
+          const item = await deps.client.readLockedItem(curSpace, curSeq);
+          curSpace = item.space || curSpace;
+          curSeq = item.seq || curSeq;
+          curEh = item.ehShort || curEh;
           deps.ramVault.set(
-            space,
-            seq,
+            curSpace,
+            curSeq,
             item.text || "",
-            item.diskRelPath || item.path || `${space}#${seq}`,
-            item.canUnlockToDisk
+            item.diskRelPath || item.path || `${curSpace}#${curSeq}`,
+            item.canUnlockToDisk,
+            {
+              hdp: item.hdp,
+              leaf: item.leaf,
+              supersedes: item.supersedes,
+            }
           );
           render();
+          if (!item.hdp || !item.leaf) {
+            void enrichProofMeta(curSpace, curSeq);
+          }
         } catch (err) {
           new Notice(`Nektar decrypt failed: ${(err as Error).message}`);
           busy = false;
@@ -186,7 +248,7 @@ export function buildLockedCardElement(
       btnHide.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        deps.ramVault.hide(space, seq);
+        deps.ramVault.hide(curSpace, curSeq);
         render();
       });
       actions.appendChild(btnHide);
@@ -197,6 +259,40 @@ export function buildLockedCardElement(
 
     if (revealed) {
       card.classList.add("is-revealed");
+
+      const metaBar = document.createElement("div");
+      metaBar.className = "nektar-lock-meta";
+      const refItem = document.createElement("span");
+      refItem.className = "nektar-lock-meta-item";
+      refItem.textContent = `${curSpace}#${curSeq}`;
+      metaBar.appendChild(refItem);
+
+      if (revealed.hdp) {
+        const hdpItem = document.createElement("span");
+        hdpItem.className = "nektar-lock-meta-item";
+        hdpItem.textContent = `hdp:${shortHash(revealed.hdp, 12)}`;
+        hdpItem.title = revealed.hdp;
+        metaBar.appendChild(hdpItem);
+      }
+      if (revealed.leaf) {
+        const leafItem = document.createElement("span");
+        leafItem.className = "nektar-lock-meta-item";
+        leafItem.textContent = `leaf:${shortHash(revealed.leaf, 12)}`;
+        leafItem.title = revealed.leaf;
+        metaBar.appendChild(leafItem);
+      }
+      if (revealed.supersedes) {
+        const prevLabel =
+          revealed.prevSpace && revealed.prevSpace !== curSpace
+            ? `${revealed.prevSpace}#${revealed.supersedes}`
+            : `#${revealed.supersedes}`;
+        const linItem = document.createElement("span");
+        linItem.className = "nektar-lock-meta-item";
+        linItem.textContent = `supersedes ${prevLabel} → #${curSeq}`;
+        metaBar.appendChild(linItem);
+      }
+      card.appendChild(metaBar);
+
       const ta = document.createElement("textarea");
       ta.className = "nektar-lock-editor";
       ta.value = revealed.text;
@@ -217,16 +313,43 @@ export function buildLockedCardElement(
         saving = true;
         btnSave.classList.add("is-busy");
         try {
-          const updated = await deps.client.saveLockedItem(space, seq, ta.value);
-          deps.ramVault.hide(space, seq);
+          const prevSpace = curSpace;
+          const prevSeq = curSeq;
+          const updated = await deps.client.saveLockedItem(prevSpace, prevSeq, ta.value);
+          const nextSpace = updated.space || prevSpace;
+          const nextSeq = updated.seq || prevSeq;
+          const supersedes = updated.supersedes || (nextSeq !== prevSeq ? prevSeq : undefined);
+          let hdp = updated.hdp || "";
+          let leaf = updated.leaf || "";
+          if (!hdp || !leaf) {
+            try {
+              const explored = await deps.client.exploreFragment(nextSpace, nextSeq);
+              hdp = hdp || explored.root?.hdp || "";
+              leaf = leaf || explored.root?.leaf || "";
+            } catch {
+              // Keep card updated even if explore endpoint is unavailable.
+            }
+          }
+          deps.ramVault.hide(prevSpace, prevSeq);
+          curSpace = nextSpace;
+          curSeq = nextSeq;
+          curEh = updated.ehShort || curEh;
           deps.ramVault.set(
-            updated.space,
-            updated.seq,
+            curSpace,
+            curSeq,
             updated.text || ta.value,
             updated.diskRelPath || revealed.diskRelPath,
-            updated.canUnlockToDisk
+            updated.canUnlockToDisk,
+            {
+              hdp,
+              leaf,
+              supersedes,
+              prevSpace,
+            }
           );
-          new Notice(`Saved encrypted revision #${updated.seq} (stays off disk).`);
+          render();
+          const lineageNote = supersedes ? ` (supersedes #${supersedes})` : "";
+          new Notice(`Saved encrypted revision ${curSpace}#${curSeq}${lineageNote} — stays off disk.`);
           deps.onRefreshNeeded();
         } catch (err) {
           new Notice(`Save failed: ${(err as Error).message}`);

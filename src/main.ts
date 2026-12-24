@@ -21,7 +21,7 @@ import {
   LockedCardDeps,
   RamSecretVault,
 } from "./lockedWidget";
-import { findLockedStubsInText } from "./parsers";
+import { findLockedStubsInText, formatLockedStub, parseLockedCalloutText } from "./parsers";
 import {
   createProofOverlayExtension,
   decorateReadingViewReceipts,
@@ -75,25 +75,10 @@ export default class NektarObsidianPlugin extends Plugin {
     this.registerMarkdownPostProcessor((el, ctx) => {
       const quotes = el.querySelectorAll("blockquote, .callout[data-callout='locked']");
       quotes.forEach((node) => {
-        const rawText = (node.textContent || "").trim();
-        const refMatch = /([a-zA-Z0-9._/-]+)#([0-9]+)/.exec(rawText);
-        const ehMatch = /eh:([0-9a-fA-F]{8,64})/i.exec(rawText);
-        const isLockedCallout =
-          node.getAttribute("data-callout")?.toLowerCase() === "locked" ||
-          rawText.toUpperCase().includes("[!LOCKED]") ||
-          rawText.includes("Encrypted in Nektar") ||
-          rawText.includes("Sealed in Nektar");
-        if (isLockedCallout && refMatch) {
-          const seq = Number.parseInt(refMatch[2], 10);
-          if (Number.isFinite(seq) && seq > 0) {
-            const card = buildLockedCardElement(
-              lockedDeps,
-              refMatch[1],
-              seq,
-              ehMatch ? ehMatch[1].toLowerCase() : ""
-            );
-            node.replaceWith(card);
-          }
+        const parsed = parseLockedCalloutText(node.textContent || "", node.getAttribute("data-callout"));
+        if (parsed) {
+          const card = buildLockedCardElement(lockedDeps, parsed.space, parsed.seq, parsed.ehPrefix);
+          node.replaceWith(card);
         }
       });
 
@@ -144,9 +129,23 @@ export default class NektarObsidianPlugin extends Plugin {
         }
         try {
           const saved = await this.client.lockNewSecret(this.activeSpace, sel);
-          const seqLabel = saved?.seq ? `${this.activeSpace}#${saved.seq}` : this.activeSpace;
-          const hdpTag = saved?.hdp ? ` · hdp:${String(saved.hdp).slice(0, 12)}` : "";
-          editor.replaceSelection(`> [!LOCKED] (${seqLabel}${hdpTag})\n`);
+          if (!saved?.seq || saved.seq <= 0) {
+            throw new Error("daemon did not return a fragment sequence number");
+          }
+          let ehHex = saved.ehShort || saved.eh || "";
+          if (!ehHex) {
+            try {
+              const items = await this.client.listLockedItems(this.activeSpace);
+              const match = items.find(
+                (it) => it.space.toLowerCase() === this.activeSpace!.toLowerCase() && it.seq === saved.seq
+              );
+              if (match?.ehShort) ehHex = match.ehShort;
+            } catch {
+              // Fall back to canonical 00000000 placeholder in formatLockedStub.
+            }
+          }
+          const seqLabel = `${this.activeSpace}#${saved.seq}`;
+          editor.replaceSelection(formatLockedStub(this.activeSpace, saved.seq, ehHex));
           new Notice(`Sealed into Locked Vault (${seqLabel}) — plaintext removed from editor.`);
           this.scheduleRefresh(300);
         } catch (err) {

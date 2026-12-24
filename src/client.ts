@@ -3,6 +3,10 @@ import * as os from "os";
 import * as path from "path";
 import { isLoopbackUrl } from "./parsers";
 import type {
+  FragmentExploreNode,
+  FragmentExploreReport,
+  FragmentLineageReport,
+  FragmentListResult,
   IngestResult,
   LockedVaultItem,
   MaterializeResult,
@@ -15,6 +19,80 @@ import type {
   SpaceSummary,
   UnlockVaultItemResult,
 } from "./types";
+
+export class NektarHttpError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "NektarHttpError";
+    this.status = status;
+  }
+}
+
+function accessZoneToLevel(zone?: string): number {
+  const norm = (zone || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
+    return 80;
+  }
+  if (norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
+    return 25;
+  }
+  return 0;
+}
+
+function normalizeLineageToExplore(lineage: FragmentLineageReport): FragmentExploreReport {
+  const vertices = Array.isArray(lineage.vertices) ? lineage.vertices : [];
+  const selfVertex = vertices.find((v) => v.relation === "self" || (v.space === lineage.space && v.seq === lineage.seq));
+  const ancestors: FragmentExploreNode[] = [];
+  const descendants: FragmentExploreNode[] = [];
+  for (const v of vertices) {
+    if (v.relation === "self") continue;
+    const node: FragmentExploreNode = {
+      space: v.space,
+      seq: v.seq,
+      hdp: v.hdp || "",
+      leaf: v.leaf || "",
+      relation: v.relation || "ancestor",
+      depth: 1,
+      level: accessZoneToLevel(v.accessZone),
+      domain: v.domain || "",
+      epoch: v.epoch || 1,
+      fromSpace: lineage.space,
+      fromSeq: lineage.seq,
+    };
+    if (v.relation === "superseded_by") {
+      descendants.push(node);
+    } else {
+      ancestors.push(node);
+    }
+  }
+  const zone = lineage.accessZone || selfVertex?.accessZone || "";
+  return {
+    space: lineage.space,
+    seq: lineage.seq,
+    root: {
+      space: lineage.space,
+      seq: lineage.seq,
+      hdp: lineage.hdp || selfVertex?.hdp || "",
+      leaf: lineage.leaf || selfVertex?.leaf || "",
+      zone,
+      level: accessZoneToLevel(zone),
+      domain: lineage.domain || selfVertex?.domain || "",
+      epoch: lineage.epoch || selfVertex?.epoch || 1,
+      commitHash: lineage.commitHash || "",
+      anchorTxid: selfVertex?.anchorTxid || "",
+      dangling: false,
+      forgotten: false,
+    },
+    ancestors,
+    descendants,
+    edges: [],
+    receipts: [],
+    backlinks: [],
+    vertices,
+  };
+}
 
 export const DEFAULT_MAINNET_MEMORY_URL = "http://127.0.0.1:18422";
 export const DEFAULT_TESTNET_MEMORY_URL = "http://127.0.0.1:18432";
@@ -114,6 +192,9 @@ export class NektarClient {
       const msg = typeof parsed.error === "string" && parsed.error
         ? parsed.error
         : `Nektar daemon HTTP ${resp.status}`;
+      if (!resp.ok) {
+        throw new NektarHttpError(msg, resp.status);
+      }
       throw new Error(msg);
     }
     return parsed as T;
@@ -226,12 +307,61 @@ export class NektarClient {
     return res.item;
   }
 
-  async lockNewSecret(space: string, text: string): Promise<{ seq?: number; hdp?: string }> {
-    return this.request<{ seq?: number; hdp?: string }>("POST", "/v1/remember", {
-      shard: space,
-      text,
-      level: 80,
-    });
+  async lockNewSecret(
+    space: string,
+    text: string
+  ): Promise<{ seq?: number; hdp?: string; leaf?: string; eh?: string; ehShort?: string }> {
+    return this.request<{ seq?: number; hdp?: string; leaf?: string; eh?: string; ehShort?: string }>(
+      "POST",
+      "/v1/remember",
+      {
+        shard: space,
+        text,
+        level: 80,
+      }
+    );
+  }
+
+  async listFragments(
+    space: string,
+    opts?: { domain?: string; zone?: string; q?: string; limit?: number }
+  ): Promise<FragmentListResult> {
+    const params = new URLSearchParams();
+    if (opts?.domain?.trim()) params.set("domain", opts.domain.trim());
+    if (opts?.zone?.trim()) params.set("zone", opts.zone.trim());
+    if (opts?.q?.trim()) params.set("q", opts.q.trim());
+    if (typeof opts?.limit === "number" && opts.limit > 0) params.set("limit", String(Math.floor(opts.limit)));
+    const qs = params.toString();
+    const res = await this.request<FragmentListResult>(
+      "GET",
+      `/v1/spaces/${encodeURIComponent(space)}/fragments${qs ? `?${qs}` : ""}`
+    );
+    return {
+      ...res,
+      fragments: Array.isArray(res.fragments) ? res.fragments : [],
+    };
+  }
+
+  async exploreFragment(space: string, seq: number): Promise<FragmentExploreReport> {
+    const base = `/v1/spaces/${encodeURIComponent(space)}/fragments/${encodeURIComponent(String(seq))}`;
+    try {
+      const res = await this.request<FragmentExploreReport>("GET", `${base}/explore`);
+      return {
+        ...res,
+        ancestors: Array.isArray(res.ancestors) ? res.ancestors : [],
+        descendants: Array.isArray(res.descendants) ? res.descendants : [],
+        edges: Array.isArray(res.edges) ? res.edges : [],
+        receipts: Array.isArray(res.receipts) ? res.receipts : [],
+        backlinks: Array.isArray(res.backlinks) ? res.backlinks : [],
+        vertices: Array.isArray(res.vertices) ? res.vertices : [],
+      };
+    } catch (err) {
+      if (err instanceof NektarHttpError && err.status === 404) {
+        const lineage = await this.request<FragmentLineageReport>("GET", `${base}/lineage`);
+        return normalizeLineageToExplore(lineage);
+      }
+      throw err;
+    }
   }
 
   async unlockLockedItem(space: string, seq: number): Promise<UnlockVaultItemResult> {

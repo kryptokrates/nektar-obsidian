@@ -124,6 +124,9 @@ export interface LockedVaultItem {
   ehShort: string;
   createdAt: number;
   text?: string;
+  hdp?: string;
+  leaf?: string;
+  supersedes?: number;
   attachedVault?: string;
   diskRelPath?: string;
   hasDiskStub: boolean;
@@ -170,4 +173,144 @@ export interface RulebookSchemaSummary {
   prohibitions?: string[];
   requiredInputs?: string[];
   rulesByTier?: Record<string, string[]>;
+}
+
+export interface FragmentViewRow {
+  space: string;
+  seq: number;
+  hdp: string;
+  accessZone: string;
+  domain: string;
+  epoch: number;
+  class?: string;
+  path?: string;
+  createdAt: number;
+  anchorTxid?: string;
+  paused?: boolean;
+  visible: boolean;
+  canSupersede: boolean;
+  sealReason?: string;
+  previewText?: string;
+  isAuthority?: boolean;
+  authorityConflictSeq?: number;
+  enforcedGate?: boolean;
+  freshnessStatus?: string;
+  epistemicBasis?: string;
+}
+
+export interface FragmentListResult {
+  space: string;
+  currentEpoch: number;
+  activeLawCount: number;
+  viewerKind: string;
+  viewerLabel: string;
+  visibleCount: number;
+  sealedCount: number;
+  fragments: FragmentViewRow[];
+}
+
+export interface FragmentExploreRoot {
+  space: string;
+  seq: number;
+  hdp: string;
+  leaf: string;
+  zone?: string;
+  level: number;
+  domain: string;
+  epoch: number;
+  class?: string;
+  path?: string;
+  commitHash?: string;
+  transitionHash?: string;
+  batchN?: number;
+  anchorTxid?: string;
+  text?: string;
+  dangling?: boolean;
+  forgotten?: boolean;
+}
+
+export interface FragmentExploreNode {
+  space: string;
+  seq: number;
+  hdp?: string;
+  leaf?: string;
+  relation: string;
+  depth?: number;
+  level?: number;
+  domain?: string;
+  epoch?: number;
+  class?: string;
+  path?: string;
+  snippet?: string;
+  dangling?: boolean;
+  forgotten?: boolean;
+  fromSpace?: string;
+  fromSeq?: number;
+}
+
+export interface FragmentExploreEdge {
+  fromSpace: string;
+  fromSeq: number;
+  toSpace: string;
+  toSeq: number;
+  kind: string;
+  targetHdp?: string;
+  targetLeaf?: string;
+  dangling?: boolean;
+}
+
+export interface FragmentExploreReceipt {
+  receiptHash: string;
+  token: string;
+  createdAt: number;
+  tier?: number;
+}
+
+export interface FragmentExploreBacklink {
+  space: string;
+  seq: number;
+  kind: string;
+  snippet?: string;
+}
+
+export interface FragmentLineageVertex {
+  space: string;
+  seq: number;
+  hdp?: string;
+  leaf?: string;
+  relation: string;
+  reason?: string;
+  accessZone?: string;
+  domain?: string;
+  epoch?: number;
+  createdAt?: number;
+  anchorTxid?: string;
+}
+
+export interface FragmentLineageReport {
+  space: string;
+  seq: number;
+  hdp: string;
+  leaf: string;
+  commitHash?: string;
+  accessZone?: string;
+  domain?: string;
+  epoch?: number;
+  epistemicBasis?: string;
+  decayRemainingSec?: number;
+  isAuthority?: boolean;
+  authorityConflictSeq?: number;
+  vertices?: FragmentLineageVertex[];
+}
+
+export interface FragmentExploreReport {
+  space: string;
+  seq: number;
+  root: FragmentExploreRoot;
+  ancestors: FragmentExploreNode[];
+  descendants: FragmentExploreNode[];
+  edges: FragmentExploreEdge[];
+  receipts: FragmentExploreReceipt[];
+  backlinks: FragmentExploreBacklink[];
+  vertices?: FragmentLineageVertex[];
 }
