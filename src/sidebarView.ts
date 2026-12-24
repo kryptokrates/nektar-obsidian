@@ -304,7 +304,7 @@ export class NektarInspectorView extends ItemView {
     }
     const books = data.rulebooks || [];
     if (books.length === 0) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active rulebooks (Public / Working Memory) found." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active Rules (Public / Working Memory) found." });
       return;
     }
     for (const rb of books) {

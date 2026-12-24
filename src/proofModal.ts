@@ -108,10 +108,10 @@ export class ProofInspectorModal extends Modal {
       root.createDiv({ cls: "nektar-pm-decision", text: decisionLine });
     }
 
-    // 2. The Rulebook & Active Rules behind this decision (the centerpiece!)
+    // 2. The Rules behind this decision (the centerpiece!)
     const rbSection = root.createDiv({ cls: "nektar-pm-rulebook" });
     if (r.shard) {
-      rbSection.createDiv({ cls: "nektar-pm-loading", text: `Loading rulebook "${r.shard}"…` });
+      rbSection.createDiv({ cls: "nektar-pm-loading", text: `Loading Rules for "${r.shard}"…` });
       try {
         const res = await this.client.listJudgeRules();
         const match = (res.rulebooks || []).find(
@@ -123,7 +123,7 @@ export class ProofInspectorModal extends Modal {
         } else {
           rbSection.createDiv({
             cls: "nektar-muted-msg",
-            text: `Rulebook "${r.shard}" is not listed under Public / Working Memory rules.`,
+            text: `Rules for "${r.shard}" are not listed under Public / Working Memory.`,
           });
         }
       } catch {
@@ -180,7 +180,7 @@ export class ProofInspectorModal extends Modal {
 
   private renderRulebookCard(root: HTMLElement, rb: RulebookSchemaSummary): void {
     const hdr = root.createDiv({ cls: "nektar-pm-rb-head" });
-    hdr.createSpan({ cls: "nektar-pm-rb-name", text: `Rulebook · ${rb.shard}` });
+    hdr.createSpan({ cls: "nektar-pm-rb-name", text: `Rules · ${rb.shard}` });
     hdr.createSpan({
       cls: "nektar-sb-meta",
       text: `${rb.factCount} facts · ${rb.ruleCount} rules · Epoch ${rb.currentEpoch}`,
