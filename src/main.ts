@@ -131,20 +131,27 @@ export default class NektarObsidianPlugin extends Plugin {
     // Commands
     this.addCommand({
       id: "nektar-lock-selection",
-      name: "Lock selected text in Nektar (> [!LOCK])",
-      editorCallback: (editor: Editor) => {
+      name: "Seal selected text directly into Nektar Locked Vault",
+      editorCallback: async (editor: Editor) => {
         const sel = editor.getSelection();
         if (!sel.trim()) {
           new Notice("Select text first to seal it into Nektar.");
           return;
         }
-        const quoted = sel
-          .replace(/\r\n/g, "\n")
-          .split("\n")
-          .map((ln) => (ln.trim() ? `> ${ln}` : ">"))
-          .join("\n");
-        editor.replaceSelection(`> [!LOCK]\n${quoted}\n`);
-        new Notice("Marked > [!LOCK] — run 'Nektar: Ingest vault into Nektar Space' to seal it.");
+        if (!this.activeSpace) {
+          new Notice("Connect this vault to a Nektar Space before sealing secrets.");
+          return;
+        }
+        try {
+          const saved = await this.client.lockNewSecret(this.activeSpace, sel);
+          const seqLabel = saved?.seq ? `${this.activeSpace}#${saved.seq}` : this.activeSpace;
+          const hdpTag = saved?.hdp ? ` · hdp:${String(saved.hdp).slice(0, 12)}` : "";
+          editor.replaceSelection(`> [!LOCKED] (${seqLabel}${hdpTag})\n`);
+          new Notice(`Sealed into Locked Vault (${seqLabel}) — plaintext removed from editor.`);
+          this.scheduleRefresh(300);
+        } catch (err) {
+          new Notice(`Seal failed (plaintext kept unchanged): ${(err as Error).message}`);
+        }
       },
     });
 
@@ -283,10 +290,10 @@ export default class NektarObsidianPlugin extends Plugin {
     try {
       const res = await this.client.ingestDir(basePath, this.settings.space);
       this.activeSpace = res.repo;
-      // Materialize back onto the vault folder (forcing overwrite only when new > [!LOCK] blocks were siphoned)
-      // so raw plaintext secrets never remain on disk and .nektar-materialize.json is registered for in-RAM Vault ops.
-      await this.client.materializeDir(basePath, res.repo, "obsidian", Boolean(res.siphonedLocks && res.siphonedLocks > 0));
-      new Notice(`Ingested ${res.committedFiles} file(s) into Nektar Space "${this.activeSpace}" (${res.siphonedLocks} lock(s) sealed).`);
+      // Write strictly to a separate read-only projection directory (never overwrite the mutable source vault).
+      const projDir = `${basePath.replace(/[\\/]+$/, "")}-nektar-view`;
+      await this.client.materializeDir(projDir, res.repo, "obsidian", true, true);
+      new Notice(`Ingested ${res.committedFiles} file(s) into Space "${this.activeSpace}" (${res.siphonedLocks} lock(s) sealed); read-only projection at ${projDir}.`);
       await this.refreshActiveNoteNow();
     } catch (err) {
       new Notice(`Ingest failed: ${(err as Error).message}`);

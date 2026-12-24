@@ -140,15 +140,22 @@ export class NektarClient {
     });
   }
 
-  async materializeDir(vaultPath: string, space: string, format = "obsidian", force = false): Promise<MaterializeResult> {
+  async materializeDir(
+    projectionPath: string,
+    space: string,
+    format = "obsidian",
+    force = false,
+    readOnlyChmod = true
+  ): Promise<MaterializeResult> {
     const res = await this.request<{ ok?: boolean; result?: MaterializeResult } & Partial<MaterializeResult>>(
       "POST",
       "/v1/materialize",
       {
         space,
-        outPath: vaultPath,
+        outPath: projectionPath,
         format,
         force,
+        readOnlyChmod,
       }
     );
     if (res && typeof res === "object" && res.result && typeof res.result === "object") {
@@ -217,6 +224,14 @@ export class NektarClient {
       text,
     });
     return res.item;
+  }
+
+  async lockNewSecret(space: string, text: string): Promise<{ seq?: number; hdp?: string }> {
+    return this.request<{ seq?: number; hdp?: string }>("POST", "/v1/remember", {
+      shard: space,
+      text,
+      level: 80,
+    });
   }
 
   async unlockLockedItem(space: string, seq: number): Promise<UnlockVaultItemResult> {

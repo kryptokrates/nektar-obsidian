@@ -3,7 +3,6 @@ import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetTy
 import { App, Notice } from "obsidian";
 import type { NektarClient } from "./client";
 import { findLockedStubsInText, formatFinalityShort } from "./parsers";
-import { UnlockConfirmModal } from "./proofModal";
 import type { LockedStubOverlay } from "./types";
 
 const SVG_LOCK = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
@@ -245,21 +244,6 @@ export function buildLockedCardElement(
         new Notice("Copied decrypted text.");
       });
       foot.appendChild(btnCopy);
-
-      if (revealed.canUnlockToDisk) {
-        const btnUnlock = makeActionChip("Unlock to .md", "is-danger");
-        btnUnlock.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          new UnlockConfirmModal(deps.app, revealed.diskRelPath, async () => {
-            const res = await deps.client.unlockLockedItem(space, seq);
-            deps.ramVault.hide(space, seq);
-            new Notice(`Unlocked into ${res.diskRelPath}.`);
-            deps.onRefreshNeeded();
-          }).open();
-        });
-        foot.appendChild(btnUnlock);
-      }
 
       card.appendChild(foot);
     } else {
