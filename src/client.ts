@@ -32,10 +32,10 @@ export class NektarHttpError extends Error {
 
 function accessZoneToLevel(zone?: string): number {
   const norm = (zone || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
+  if (norm === "vault" || norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
     return 80;
   }
-  if (norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
+  if (norm === "context" || norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
     return 25;
   }
   return 0;
@@ -164,6 +164,7 @@ export class NektarClient {
     const headers: Record<string, string> = {
       Accept: "application/json",
       "X-Nektar-CSRF": "1",
+      "X-Nektar-Client": "owner:obsidian",
     };
     if (token) {
       headers.Authorization = `Bearer ${token}`;
@@ -402,6 +403,14 @@ export class NektarClient {
 
   async listJudgeRules(): Promise<{ configured: boolean; rulebooks: RulebookSchemaSummary[]; warning?: string }> {
     return this.request("GET", "/v1/judge/rules");
+  }
+
+  async callRPC<T = Record<string, unknown>>(payload: Record<string, unknown>): Promise<T> {
+    const raw = await this.request<Record<string, unknown>>("POST", "/v1/rpc", payload);
+    if (raw && typeof raw.result === "object" && raw.result !== null) {
+      return raw.result as T;
+    }
+    return raw as T;
   }
 
   async verifyToken(token: string): Promise<Record<string, unknown>> {

@@ -713,3 +713,53 @@
   cursor: pointer;
   font-size: 11.5px;
 }
+
+.nektar-ver-btn {
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+.nektar-history-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nektar-history-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nektar-hist-tab.is-active {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.nektar-hist-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.nektar-diff-lines {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.nektar-diff-line.is-add {
+  color: #34d399;
+}
+
+.nektar-diff-line.is-del {
+  color: #f87171;
+}

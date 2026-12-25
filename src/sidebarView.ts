@@ -8,11 +8,17 @@ import type {
   FragmentExploreReport,
   FragmentListResult,
   LockedVaultItem,
+  MemoryRPCCard,
+  MemoryRPCFeedResult,
+  MemoryRPCHistoryResult,
+  MemoryRPCVersionNode,
   NoteProofOverlay,
   RulebookSchemaSummary,
   SpaceBranchInfo,
   SpaceCommitInfo,
   SpaceDiffChange,
+  VaultRPCSecretItem,
+  VaultRPCListResult,
 } from "./types";
 
 export const NEKTAR_VIEW_TYPE = "nektar-inspector-view";
@@ -40,6 +46,20 @@ export class NektarInspectorView extends ItemView {
   private exploreHistory: Array<{ space: string; seq: number }> = [];
   private lastSpace: string | null = null;
   private renderGen = 0;
+  private memorySpaceFilter = ""; // "" = All Spaces
+  private memoryZoneFilter = ""; // "" = Context + Public
+  private memorySearch = "";
+  private memoryAdding = false;
+  private editingCardId: string | null = null;
+  private historyCardId: string | null = null;
+  private historyNodes: MemoryRPCVersionNode[] = [];
+  private historySelectedVer = 0;
+  private historyError = "";
+  private vaultSpaceFilter = "";
+  private vaultAdding = false;
+  private revealedSecretId: string | null = null;
+  private revealedSecretVal = "";
+  private revealTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(leaf: WorkspaceLeaf, host: SidebarHost) {
     super(leaf);
@@ -73,7 +93,7 @@ export class NektarInspectorView extends ItemView {
     const tabs = root.createDiv({ cls: "nektar-sb-tabs" });
     const defs: Array<{ id: TabId; label: string }> = [
       { id: "proofs", label: "Proofs" },
-      { id: "fragments", label: "Fragments" },
+      { id: "fragments", label: "Memory" },
       { id: "vault", label: "Vault" },
       { id: "branches", label: "Branches" },
       { id: "rules", label: "Rules" },
@@ -81,6 +101,7 @@ export class NektarInspectorView extends ItemView {
     for (const d of defs) {
       const btn = tabs.createEl("button", { cls: "nektar-sb-tab", text: d.label });
       btn.addEventListener("click", () => {
+        if (d.id !== "vault") this.clearVaultReveal();
         this.activeTab = d.id;
         void this.render();
       });
@@ -105,10 +126,11 @@ export class NektarInspectorView extends ItemView {
       this.exploreTarget = null;
       this.exploreHistory = [];
     }
-    if (!space && this.activeTab !== "rules") {
+    const requiresLocalVaultSpace = this.activeTab === "proofs" || this.activeTab === "branches";
+    if (!space && requiresLocalVaultSpace) {
       const box = this.bodyEl.createDiv({ cls: "nektar-empty-card" });
       box.createEl("p", {
-        text: "No matching Nektar Space found yet (fragments stay source of truth). Ingest this folder or set a Space in plugin settings.",
+        text: "No matching Nektar Space found yet (fragments stay source of truth). Ingest this folder or switch to Memory / Vault to browse all Spaces.",
       });
       const btn = box.createEl("button", { cls: "nektar-btn nektar-btn-accent", text: "Ingest Vault into Nektar" });
       btn.addEventListener("click", async () => {
@@ -124,10 +146,10 @@ export class NektarInspectorView extends ItemView {
         this.renderProofsTab(space!);
         break;
       case "fragments":
-        await this.renderFragmentsTab(space!, gen);
+        await this.renderFragmentsTab(space || "personal", gen);
         break;
       case "vault":
-        await this.renderVaultTab(space!);
+        await this.renderVaultTab(space || "");
         break;
       case "branches":
         await this.renderBranchesTab(space!);
@@ -230,18 +252,368 @@ export class NektarInspectorView extends ItemView {
     void this.render();
   }
 
+  private clearVaultReveal(): void {
+    if (this.revealTimer) {
+      clearTimeout(this.revealTimer);
+      this.revealTimer = null;
+    }
+    this.revealedSecretId = null;
+    this.revealedSecretVal = "";
+  }
+
   private zonePillClass(zoneLabel: string): string {
-    if (zoneLabel === "Locked Vault") return "is-zone-locked";
-    if (zoneLabel === "Working Memory") return "is-zone-working";
+    if (zoneLabel === "Vault") return "is-zone-locked";
+    if (zoneLabel === "Context") return "is-zone-working";
     return "is-ok";
   }
 
-  private async renderFragmentsTab(space: string, gen: number): Promise<void> {
+  private async renderFragmentsTab(defaultSpace: string, gen: number): Promise<void> {
     if (this.exploreTarget) {
       await this.renderFragmentExploreView(this.exploreTarget, gen);
       return;
     }
 
+    let feed: MemoryRPCFeedResult | null = null;
+    try {
+      feed = await this.host.client.callRPC<MemoryRPCFeedResult>({
+        op: "memory.feed",
+        spaces: this.memorySpaceFilter ? [this.memorySpaceFilter] : [],
+        zones: this.memoryZoneFilter ? [this.memoryZoneFilter] : ["context", "public"],
+        search: this.memorySearch,
+        limit: 80,
+      });
+    } catch {
+      feed = null;
+    }
+    if (gen !== this.renderGen) return;
+
+    if (!feed) {
+      await this.renderLegacyFragmentsFallback(defaultSpace, gen);
+      return;
+    }
+
+    const topBar = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
+    topBar.createSpan({
+      cls: "nektar-sb-meta",
+      text: `${feed.items.length} shown · Context ${feed.contextTotal || 0} · Public ${feed.publicTotal || 0}`,
+    });
+    const btnAdd = topBar.createEl("button", { cls: "nektar-mini-btn", text: this.memoryAdding ? "Close" : "+ Memory" });
+    btnAdd.addEventListener("click", () => {
+      this.memoryAdding = !this.memoryAdding;
+      void this.render();
+    });
+
+    // All-Spaces pill switcher (zero URL parameters)
+    const spaceBar = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
+    spaceBar.style.flexWrap = "wrap";
+    spaceBar.style.gap = "4px";
+    const mkSpaceBtn = (label: string, val: string) => {
+      const b = spaceBar.createEl("button", {
+        cls: `nektar-mini-btn${this.memorySpaceFilter === val ? " is-active" : ""}`,
+        text: label,
+      });
+      b.addEventListener("click", () => {
+        this.memorySpaceFilter = val;
+        this.editingCardId = null;
+        void this.render();
+      });
+    };
+    mkSpaceBtn("All Spaces", "");
+    for (const sp of feed.spaces || []) {
+      const star = sp.name === defaultSpace ? " ★" : "";
+      mkSpaceBtn(`${sp.name}${star} (${sp.totalCount})`, sp.name);
+    }
+
+    // Zone & search bar
+    const filterRow = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
+    filterRow.style.gap = "4px";
+    for (const [zVal, zLbl] of [["", "All"], ["context", "Context"], ["public", "Public"]] as const) {
+      const zb = filterRow.createEl("button", {
+        cls: `nektar-mini-btn${this.memoryZoneFilter === zVal ? " is-active" : ""}`,
+        text: zLbl,
+      });
+      zb.addEventListener("click", () => {
+        this.memoryZoneFilter = zVal;
+        void this.render();
+      });
+    }
+    const searchIn = this.bodyEl.createEl("input", {
+      cls: "nektar-sb-input",
+      attr: { type: "text", placeholder: "Search Context & Public across Spaces…" },
+    });
+    searchIn.style.width = "100%";
+    searchIn.style.marginBottom = "8px";
+    searchIn.value = this.memorySearch;
+    searchIn.addEventListener("change", () => {
+      this.memorySearch = searchIn.value.trim();
+      void this.render();
+    });
+
+    if (this.memoryAdding) {
+      this.renderQuickAddMemoryCard(this.memorySpaceFilter || defaultSpace || "personal");
+    }
+
+    if (!feed.items.length) {
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No Context or Public memories match." });
+      return;
+    }
+
+    for (const card of feed.items) {
+      this.renderEditableMemoryCard(card);
+    }
+  }
+
+  private renderQuickAddMemoryCard(targetSpace: string): void {
+    const box = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+    const spIn = box.createEl("input", {
+      cls: "nektar-sb-input",
+      attr: { type: "text", placeholder: "Space (e.g. personal)" },
+    });
+    spIn.style.width = "100%";
+    spIn.style.marginBottom = "4px";
+    spIn.value = targetSpace;
+    const zoneSel = box.createEl("select", { cls: "nektar-sb-input" });
+    zoneSel.style.width = "100%";
+    zoneSel.style.marginBottom = "4px";
+    zoneSel.createEl("option", { text: "Context (private AI memory)", value: "context" });
+    zoneSel.createEl("option", { text: "Public (safe to share)", value: "public" });
+    const ta = box.createEl("textarea", {
+      cls: "nektar-sb-input",
+      attr: { rows: "3", placeholder: "Save a decision, preference, or note…" },
+    });
+    ta.style.width = "100%";
+    const acts = box.createDiv({ cls: "nektar-sb-actions" });
+    const btnSave = acts.createEl("button", { cls: "nektar-mini-btn", text: "Save" });
+    btnSave.addEventListener("click", async () => {
+      const txt = ta.value.trim();
+      if (!txt) return;
+      btnSave.disabled = true;
+      try {
+        await this.host.client.callRPC({
+          op: "memory.add",
+          space: spIn.value.trim() || "personal",
+          zone: zoneSel.value,
+          text: txt,
+        });
+        this.memoryAdding = false;
+        new Notice("Saved memory.");
+        await this.render();
+      } catch (err) {
+        new Notice(`Save failed: ${(err as Error).message}`);
+        btnSave.disabled = false;
+      }
+    });
+  }
+
+  private renderEditableMemoryCard(c: MemoryRPCCard): void {
+    const zoneLabel = formatAccessZone(c.zone);
+    const row = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+    const top = row.createDiv({ cls: "nektar-sb-row-top" });
+    top.createEl("strong", { text: `${c.space}#${c.seq}` });
+    const badges = top.createDiv({ cls: "nektar-pm-badges" });
+    badges.createSpan({ cls: `nektar-pill ${this.zonePillClass(zoneLabel)}`, text: zoneLabel });
+    const whoText = c.authorLabel || c.author || (c.isHumanTruth ? "You" : "AI Agent");
+    badges.createSpan({
+      cls: `nektar-pill ${c.isHumanTruth ? "is-ok" : "is-muted"}`,
+      text: whoText,
+    });
+    if (c.isHumanTruth) badges.createSpan({ cls: "nektar-pill is-warn", text: "Human" });
+    const verBtn = badges.createEl("button", {
+      cls: "nektar-mini-btn nektar-ver-btn",
+      text: `v${c.version || 1}${c.hasHistory ? " ▾" : ""}`,
+    });
+    verBtn.title = "Inspect read-only version history & who said each version";
+    verBtn.addEventListener("click", () => {
+      void this.toggleCardHistory(c);
+    });
+
+    if (this.editingCardId === c.id) {
+      const ta = row.createEl("textarea", { cls: "nektar-sb-input", attr: { rows: "4" } });
+      ta.style.width = "100%";
+      ta.style.marginTop = "6px";
+      ta.value = c.text;
+      const acts = row.createDiv({ cls: "nektar-sb-actions" });
+      const btnCancel = acts.createEl("button", { cls: "nektar-mini-btn", text: "Cancel" });
+      btnCancel.addEventListener("click", () => {
+        this.editingCardId = null;
+        void this.render();
+      });
+      const btnSave = acts.createEl("button", { cls: "nektar-mini-btn", text: "Save Human Edit" });
+      btnSave.addEventListener("click", async () => {
+        const nextText = ta.value.trim();
+        if (!nextText) return;
+        btnSave.disabled = true;
+        try {
+          await this.host.client.callRPC({
+            op: "memory.edit",
+            space: c.space,
+            seq: c.seq,
+            text: nextText,
+          });
+          this.editingCardId = null;
+          new Notice(`Saved ${c.space}#${c.seq} (pinned as Human Truth).`);
+          await this.render();
+        } catch (err) {
+          new Notice(`Edit failed: ${(err as Error).message}`);
+          btnSave.disabled = false;
+        }
+      });
+      return;
+    }
+
+    row.createDiv({ cls: "nektar-exp-snippet", text: c.text.slice(0, 220) });
+
+    const acts = row.createDiv({ cls: "nektar-sb-actions" });
+    acts.style.marginTop = "6px";
+    acts.style.gap = "4px";
+    const btnEdit = acts.createEl("button", { cls: "nektar-mini-btn", text: "Edit" });
+    btnEdit.addEventListener("click", () => {
+      this.editingCardId = c.id;
+      void this.render();
+    });
+
+    const isPublic = c.zone === "public";
+    const btnZone = acts.createEl("button", {
+      cls: "nektar-mini-btn",
+      text: isPublic ? "→ Context" : c.canMakePublic === false ? "Public 🔒" : "→ Public",
+    });
+    btnZone.addEventListener("click", async () => {
+      if (!isPublic && c.canMakePublic === false) {
+        new Notice(c.publicBlockReason || "Blocked: contains secret or [!LOCK] span.");
+        return;
+      }
+      btnZone.disabled = true;
+      try {
+        await this.host.client.callRPC({
+          op: "memory.set_zone",
+          space: c.space,
+          seq: c.seq,
+          zone: isPublic ? "context" : "public",
+        });
+        await this.render();
+      } catch (err) {
+        new Notice(`Zone switch blocked: ${(err as Error).message}`);
+        btnZone.disabled = false;
+      }
+    });
+
+    const btnDel = acts.createEl("button", { cls: "nektar-mini-btn", text: "Delete" });
+    btnDel.addEventListener("click", async () => {
+      btnDel.disabled = true;
+      try {
+        await this.host.client.callRPC({ op: "memory.delete", space: c.space, seq: c.seq });
+        new Notice(`Deleted ${c.space}#${c.seq} from active Memory.`);
+        await this.render();
+      } catch (err) {
+        new Notice(`Delete failed: ${(err as Error).message}`);
+        btnDel.disabled = false;
+      }
+    });
+
+    const btnHist = acts.createEl("button", {
+      cls: "nektar-mini-btn",
+      text: this.historyCardId === c.id ? "Hide History" : c.hasHistory ? `History (${c.version})` : "History",
+    });
+    btnHist.addEventListener("click", () => {
+      void this.toggleCardHistory(c);
+    });
+
+    const btnLin = acts.createEl("button", { cls: "nektar-mini-btn", text: "Lineage →" });
+    btnLin.addEventListener("click", () => {
+      this.navigateToFragment(c.space, c.seq, false);
+    });
+
+    if (this.historyCardId === c.id) {
+      this.renderReadOnlyHistoryBox(row, c);
+    }
+  }
+
+  private async toggleCardHistory(c: MemoryRPCCard): Promise<void> {
+    if (this.historyCardId === c.id) {
+      this.historyCardId = null;
+      this.historyNodes = [];
+      this.historySelectedVer = 0;
+      this.historyError = "";
+      void this.render();
+      return;
+    }
+    this.historyCardId = c.id;
+    this.historyNodes = [];
+    this.historySelectedVer = 0;
+    this.historyError = "";
+    try {
+      const res = await this.host.client.callRPC<MemoryRPCHistoryResult>({
+        op: "memory.history",
+        space: c.space,
+        seq: c.seq,
+      });
+      const list = Array.isArray(res.versions) ? res.versions : Array.isArray(res.history) ? res.history : [];
+      this.historyNodes = list;
+      this.historySelectedVer = list.length > 0 ? Number(list[list.length - 1].version || list.length) : 0;
+    } catch (err) {
+      this.historyError = (err as Error).message || "Failed to load history";
+    }
+    void this.render();
+  }
+
+  private renderReadOnlyHistoryBox(row: HTMLElement, c: MemoryRPCCard): void {
+    const box = row.createDiv({ cls: "nektar-history-box" });
+    const head = box.createDiv({ cls: "nektar-sb-row-top" });
+    head.createEl("strong", { text: `Read-only History · ${c.space}#${c.seq}` });
+    head.createSpan({ cls: "nektar-sb-meta", text: `${this.historyNodes.length} version(s)` });
+    if (this.historyError) {
+      box.createDiv({ cls: "nektar-muted-msg", text: `Error: ${this.historyError}` });
+      return;
+    }
+    if (this.historyNodes.length === 0) {
+      box.createDiv({ cls: "nektar-muted-msg", text: "No revision history recorded." });
+      return;
+    }
+    const tabs = box.createDiv({ cls: "nektar-history-tabs" });
+    for (const vn of this.historyNodes) {
+      const authorShort = vn.authorLabel || vn.author || "Local";
+      const isSelected = vn.version === this.historySelectedVer;
+      const tab = tabs.createEl("button", {
+        cls: `nektar-mini-btn nektar-hist-tab${isSelected ? " is-active" : ""}`,
+        text: `v${vn.version} · ${authorShort}${vn.isActive ? " *" : ""}`,
+      });
+      tab.addEventListener("click", () => {
+        this.historySelectedVer = vn.version;
+        void this.render();
+      });
+    }
+    const active =
+      this.historyNodes.find((vn) => vn.version === this.historySelectedVer) ||
+      this.historyNodes[this.historyNodes.length - 1];
+    if (!active) return;
+
+    const meta = box.createDiv({ cls: "nektar-sb-meta" });
+    const who = active.authorLabel || active.author || "Local";
+    const status = active.isActive ? "current" : "past version (read-only)";
+    const when = active.createdAt ? new Date(active.createdAt * 1000).toLocaleString() : "";
+    meta.setText(
+      `v${active.version} · Who said it: ${who} · ${active.zoneLabel || active.zone} · #${active.seq} · ${status}${when ? ` · ${when}` : ""}`
+    );
+
+    const pre = box.createEl("pre", { cls: "nektar-code-block nektar-hist-text" });
+    pre.textContent = active.text || "";
+
+    if (active.diffSummary || active.hdp) {
+      box.createDiv({
+        cls: "nektar-sb-meta",
+        text: `${active.diffSummary || ""}${active.hdp ? ` · HDP ${shortHash(active.hdp, 12)}` : ""}`,
+      });
+    }
+    if (Array.isArray(active.diffLines) && active.diffLines.length > 0) {
+      const diffBox = box.createDiv({ cls: "nektar-diff-lines" });
+      for (const ln of active.diffLines) {
+        const cls = ln.startsWith("+ ") ? "is-add" : ln.startsWith("- ") ? "is-del" : "";
+        diffBox.createDiv({ cls: `nektar-diff-line ${cls}`, text: ln });
+      }
+    }
+  }
+
+  private async renderLegacyFragmentsFallback(space: string, gen: number): Promise<void> {
     const topBar = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
     topBar.createSpan({ cls: "nektar-sb-space", text: `Space: ${space}` });
 
@@ -259,29 +631,15 @@ export class NektarInspectorView extends ItemView {
     if (data.sealedCount > 0) countParts.push(`${data.sealedCount} sealed`);
     topBar.createSpan({ cls: "nektar-sb-meta", text: countParts.join(" · ") });
 
-    if (data.fragments.length === 0) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No fragments recorded in this Space yet." });
-      return;
-    }
-
     for (const f of data.fragments) {
       const zoneLabel = formatAccessZone(f.accessZone);
+      if (zoneLabel === "Vault") continue;
       const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
       const top = row.createDiv({ cls: "nektar-sb-row-top" });
       top.createEl("strong", { text: `#${f.seq}` });
       top.createSpan({ cls: `nektar-pill ${this.zonePillClass(zoneLabel)}`, text: zoneLabel });
-
-      const metaParts = [f.domain || "general", `E${f.epoch || 1}`];
-      if (f.path) metaParts.push(f.path);
-      row.createDiv({ cls: "nektar-sb-meta", text: metaParts.join(" · ") });
-
-      if (f.hdp) {
-        row.createEl("code", { cls: "nektar-sb-code", text: `hdp:${shortHash(f.hdp, 16)}` });
-      }
       if (f.visible && f.previewText) {
         row.createDiv({ cls: "nektar-exp-snippet", text: f.previewText.slice(0, 140) });
-      } else if (!f.visible && f.sealReason) {
-        row.createDiv({ cls: "nektar-sb-meta", text: f.sealReason });
       }
       row.addEventListener("click", () => {
         this.navigateToFragment(f.space || space, f.seq, false);
@@ -337,6 +695,8 @@ export class NektarInspectorView extends ItemView {
     if (r.anchorTxid) badges.createSpan({ cls: "nektar-pill is-ok", text: "BSV" });
 
     const grid = rootCard.createDiv({ cls: "nektar-kv-grid nektar-exp-kv" });
+    this.addExplorerKV(grid, "Who said it", r.authorLabel || r.author || "Local");
+    this.addExplorerKV(grid, "Version", `v${r.version || 1}${r.hasHistory ? " (has history)" : ""}`);
     this.addExplorerKV(grid, "Domain", r.domain || "general");
     this.addExplorerKV(grid, "Epoch", `E${r.epoch || 1}`);
     if (r.class) this.addExplorerKV(grid, "Class", r.class);
@@ -351,7 +711,7 @@ export class NektarInspectorView extends ItemView {
     if (r.text) {
       const pre = rootCard.createEl("pre", { cls: "nektar-code-block" });
       pre.textContent = r.text.slice(0, 1200);
-    } else if (rootZone === "Locked Vault") {
+    } else if (rootZone === "Vault") {
       rootCard.createDiv({
         cls: "nektar-sb-meta",
         text: "Encrypted content stays hidden here. Reveal strictly in RAM from the Vault tab.",
@@ -458,29 +818,166 @@ export class NektarInspectorView extends ItemView {
     if (title) el.title = title;
   }
 
-  private async renderVaultTab(space: string): Promise<void> {
-    this.bodyEl.createEl("p", {
-      cls: "nektar-muted-msg",
-      text: "Locked Vault encrypted items in this Space (including diskless secrets). Decrypted strictly in RAM.",
+  private async renderVaultTab(defaultSpace: string): Promise<void> {
+    const topBar = this.bodyEl.createDiv({ cls: "nektar-sb-actions" });
+    topBar.createSpan({ cls: "nektar-sb-meta", text: "Separated from AI Memory · RAM-only 30s reveal" });
+    const btnAdd = topBar.createEl("button", { cls: "nektar-mini-btn", text: this.vaultAdding ? "Close" : "+ Secret" });
+    btnAdd.addEventListener("click", () => {
+      this.vaultAdding = !this.vaultAdding;
+      void this.render();
     });
+
+    if (this.vaultAdding) {
+      const box = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+      const nameIn = box.createEl("input", {
+        cls: "nektar-sb-input",
+        attr: { type: "text", placeholder: "Secret name (e.g. STRIPE_API_KEY)" },
+      });
+      nameIn.style.width = "100%";
+      nameIn.style.marginBottom = "4px";
+      const spIn = box.createEl("input", {
+        cls: "nektar-sb-input",
+        attr: { type: "text", placeholder: "Space" },
+      });
+      spIn.style.width = "100%";
+      spIn.style.marginBottom = "4px";
+      spIn.value = this.vaultSpaceFilter || defaultSpace || "personal";
+      const valIn = box.createEl("input", {
+        cls: "nektar-sb-input",
+        attr: { type: "password", placeholder: "Secret value…" },
+      });
+      valIn.style.width = "100%";
+      const acts = box.createDiv({ cls: "nektar-sb-actions" });
+      const btnSave = acts.createEl("button", { cls: "nektar-mini-btn", text: "Seal in Vault" });
+      btnSave.addEventListener("click", async () => {
+        if (!nameIn.value.trim() || !valIn.value) return;
+        btnSave.disabled = true;
+        try {
+          await this.host.client.callRPC({
+            op: "vault.add",
+            space: spIn.value.trim() || "personal",
+            name: nameIn.value.trim(),
+            value: valIn.value,
+          });
+          this.vaultAdding = false;
+          new Notice("Sealed secret in Vault.");
+          await this.render();
+        } catch (err) {
+          new Notice(`Vault add failed: ${(err as Error).message}`);
+          btnSave.disabled = false;
+        }
+      });
+    }
+
+    let rpcVault: VaultRPCListResult | null = null;
+    try {
+      rpcVault = await this.host.client.callRPC<VaultRPCListResult>({
+        op: "vault.list",
+        space: this.vaultSpaceFilter,
+      });
+    } catch {
+      rpcVault = null;
+    }
+
+    if (rpcVault && Array.isArray(rpcVault.items)) {
+      if (rpcVault.items.length === 0) {
+        this.bodyEl.createDiv({
+          cls: "nektar-muted-msg",
+          text: "No secrets in Vault yet. Add a named secret above or wrap text in > [!LOCK].",
+        });
+        return;
+      }
+      for (const it of rpcVault.items) {
+        this.renderUnifiedVaultCard(it);
+      }
+      return;
+    }
+
+    // Legacy fallback if daemon predates POST /v1/rpc
     let items: LockedVaultItem[] = [];
     try {
-      items = await this.host.client.listLockedItems(space);
+      items = await this.host.client.listLockedItems(defaultSpace);
     } catch (err) {
       this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: `Error: ${(err as Error).message}` });
       return;
     }
-    if (items.length === 0) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No encrypted secrets in this Space yet. Wrap text in > [!LOCK] to seal it." });
-      return;
-    }
     for (const it of items) {
       const wrap = this.bodyEl.createDiv({ cls: "nektar-sb-vault-item" });
-      if (it.path) {
-        wrap.createDiv({ cls: "nektar-sb-path-label", text: it.path });
-      }
+      if (it.path) wrap.createDiv({ cls: "nektar-sb-path-label", text: it.path });
       wrap.appendChild(buildLockedCardElement(this.host.lockedDeps, it.space, it.seq, it.ehShort));
     }
+  }
+
+  private renderUnifiedVaultCard(it: VaultRPCSecretItem): void {
+    const row = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
+    const top = row.createDiv({ cls: "nektar-sb-row-top" });
+    top.createEl("strong", { text: it.name });
+    top.createSpan({
+      cls: "nektar-pill is-zone-locked",
+      text: it.kind === "door" ? it.handle || `bsecret://${it.name}` : `${it.space}#${it.seq || 0}`,
+    });
+    if (this.revealedSecretId === it.id) {
+      const pre = row.createEl("pre", { cls: "nektar-code-block" });
+      pre.textContent = this.revealedSecretVal;
+    }
+    const acts = row.createDiv({ cls: "nektar-sb-actions" });
+    acts.style.gap = "4px";
+    const isRev = this.revealedSecretId === it.id;
+    const btnRev = acts.createEl("button", { cls: "nektar-mini-btn", text: isRev ? "Hide" : "Reveal 30s" });
+    btnRev.addEventListener("click", async () => {
+      if (isRev) {
+        this.clearVaultReveal();
+        await this.render();
+        return;
+      }
+      btnRev.disabled = true;
+      try {
+        const res = await this.host.client.callRPC<{ value?: string }>({
+          op: "vault.reveal",
+          kind: it.kind,
+          space: it.space,
+          name: it.name,
+          seq: it.seq || 0,
+        });
+        this.clearVaultReveal();
+        this.revealedSecretId = it.id;
+        this.revealedSecretVal = String(res.value || "");
+        this.revealTimer = setTimeout(() => {
+          this.clearVaultReveal();
+          void this.render();
+        }, 30_000);
+        await this.render();
+      } catch (err) {
+        new Notice(`Reveal failed: ${(err as Error).message}`);
+        btnRev.disabled = false;
+      }
+    });
+    if (it.handle) {
+      const btnHandle = acts.createEl("button", { cls: "nektar-mini-btn", text: "Copy Handle" });
+      btnHandle.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(it.handle!);
+        new Notice(`Copied ${it.handle}`);
+      });
+    }
+    const btnShred = acts.createEl("button", { cls: "nektar-mini-btn", text: "Shred" });
+    btnShred.addEventListener("click", async () => {
+      btnShred.disabled = true;
+      try {
+        await this.host.client.callRPC({
+          op: "vault.shred",
+          kind: it.kind,
+          space: it.space,
+          name: it.name,
+          seq: it.seq || 0,
+        });
+        if (this.revealedSecretId === it.id) this.clearVaultReveal();
+        new Notice(`Shredded ${it.name} from Vault.`);
+        await this.render();
+      } catch (err) {
+        new Notice(`Shred failed: ${(err as Error).message}`);
+        btnShred.disabled = false;
+      }
+    });
   }
 
   private async renderBranchesTab(space: string): Promise<void> {
@@ -562,7 +1059,7 @@ export class NektarInspectorView extends ItemView {
     }
     const books = data.rulebooks || [];
     if (books.length === 0) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active Rules (Public / Working Memory) found." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No active Rules (Public / Context) found." });
       return;
     }
     for (const rb of books) {
@@ -578,7 +1075,7 @@ export class NektarInspectorView extends ItemView {
         for (const tier of Object.keys(rb.rulesByTier).sort((a, b) => Number(a) - Number(b))) {
           for (const clause of rb.rulesByTier[tier] || []) {
             const tNum = Number(tier);
-            const zone = tNum === 0 ? "Public" : tNum <= 25 ? "Working Memory" : "Locked Vault";
+            const zone = tNum === 0 ? "Public" : tNum <= 25 ? "Context" : "Vault";
             lines.push(`% [${zone}] ${clause}`);
           }
         }

@@ -61,20 +61,20 @@ export function parseLockedCalloutText(rawText: string, dataCallout?: string | n
 }
 
 /**
- * Maps wire zone strings or numeric levels into plain-English Access Zones.
+ * Maps wire zone strings or numeric levels into one-word Access Zones (Public · Context · Vault).
  */
 export function formatAccessZone(zone?: string, level?: number): string {
   const norm = (zone || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (norm === "public" || norm === "0") return "Public";
-  if (norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
-    return "Working Memory";
+  if (norm === "context" || norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
+    return "Context";
   }
-  if (norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
-    return "Locked Vault";
+  if (norm === "vault" || norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
+    return "Vault";
   }
   if (typeof level === "number" && Number.isFinite(level)) {
-    if (level >= 80) return "Locked Vault";
-    if (level >= 25) return "Working Memory";
+    if (level >= 80) return "Vault";
+    if (level >= 25) return "Context";
     return "Public";
   }
   return "Public";

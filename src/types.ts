@@ -227,6 +227,10 @@ export interface FragmentExploreRoot {
   text?: string;
   dangling?: boolean;
   forgotten?: boolean;
+  author?: string;
+  authorLabel?: string;
+  version?: number;
+  hasHistory?: boolean;
 }
 
 export interface FragmentExploreNode {
@@ -246,6 +250,10 @@ export interface FragmentExploreNode {
   forgotten?: boolean;
   fromSpace?: string;
   fromSeq?: number;
+  author?: string;
+  authorLabel?: string;
+  version?: number;
+  hasHistory?: boolean;
 }
 
 export interface FragmentExploreEdge {
@@ -313,4 +321,91 @@ export interface FragmentExploreReport {
   receipts: FragmentExploreReceipt[];
   backlinks: FragmentExploreBacklink[];
   vertices?: FragmentLineageVertex[];
+}
+
+export interface MemoryRPCSpaceChip {
+  name: string;
+  contextCount: number;
+  publicCount: number;
+  totalCount: number;
+}
+
+export interface MemoryRPCCard {
+  id: string;
+  space: string;
+  seq: number;
+  hdp: string;
+  zone: "context" | "public";
+  zoneLabel: string;
+  domain: string;
+  epoch: number;
+  text: string;
+  createdAt: number;
+  anchorTxid?: string;
+  author?: string;
+  authorLabel?: string;
+  version: number;
+  hasHistory: boolean;
+  isHumanTruth: boolean;
+  canEdit: boolean;
+  canMakePublic: boolean;
+  publicBlockReason?: string;
+}
+
+export interface MemoryRPCVersionNode {
+  version: number;
+  space: string;
+  seq: number;
+  hdp: string;
+  zone: string;
+  zoneLabel: string;
+  author?: string;
+  authorLabel?: string;
+  isHumanTruth?: boolean;
+  text: string;
+  diffLines?: string[];
+  diffSummary?: string;
+  reason?: string;
+  createdAt: number;
+  isActive: boolean;
+}
+
+export interface MemoryRPCHistoryResult {
+  ok: boolean;
+  space: string;
+  tipSeq: number;
+  currentVersion: number;
+  author?: string;
+  authorLabel?: string;
+  readOnly?: boolean;
+  versions?: MemoryRPCVersionNode[];
+  history?: MemoryRPCVersionNode[];
+}
+
+export interface MemoryRPCFeedResult {
+  ok: boolean;
+  spaces: MemoryRPCSpaceChip[];
+  items: MemoryRPCCard[];
+  contextTotal: number;
+  publicTotal: number;
+  vaultTotal: number;
+}
+
+export interface VaultRPCSecretItem {
+  id: string;
+  kind: "door" | "lock";
+  space: string;
+  seq?: number;
+  name: string;
+  handle?: string;
+  masked: string;
+  ehShort?: string;
+  createdAt: number;
+  stale?: boolean;
+}
+
+export interface VaultRPCListResult {
+  ok: boolean;
+  totalCount: number;
+  items: VaultRPCSecretItem[];
 }

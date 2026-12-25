@@ -21,6 +21,7 @@ test("main.js bundle exists and contains zero remote URLs outside loopback", () 
   assert.ok(bundle.includes("nektar-receipt-mark"), "expected inline receipt proof mark");
   assert.ok(bundle.includes("nektar-u-claim"), "expected underlined claim proof styling");
   assert.ok(bundle.includes("/v1/ingest"), "expected v1.0.2 fragment-first /v1/ingest call");
+  assert.ok(bundle.includes("/v1/rpc"), "expected parameterless /v1/rpc All-Spaces Memory & Vault endpoint");
   assert.ok(bundle.includes("/v1/spaces"), "expected v1.0.2 /v1/spaces lookup");
   assert.ok(bundle.includes("/fragments"), "expected Fragments tab endpoint");
   assert.ok(bundle.includes("/explore"), "expected Fragment Explorer endpoint");
@@ -104,15 +105,17 @@ test("parsers.ts round-trips canonical [!LOCKED] stubs from nektar-lock-selectio
     { space: "space/sub", seq: 42, ehPrefix: "deadbeef" },
   ]);
 
-  // Receipts + plain-English Access Zones.
+  // Proofs + one-word Access Zones (Public · Context · Vault, accepting legacy aliases).
   const tok = "nektarr1.xohQdKNCOEJ-RkUU5WknCETyThXRAcUa1Wg9xfUZas4";
   assert.equal(findReceiptTokensInText(`Verified: ${tok}`)[0]?.token, tok);
   assert.equal(formatAccessZone("public"), "Public");
-  assert.equal(formatAccessZone("working_memory"), "Working Memory");
-  assert.equal(formatAccessZone("locked_vault"), "Locked Vault");
+  assert.equal(formatAccessZone("context"), "Context");
+  assert.equal(formatAccessZone("vault"), "Vault");
+  assert.equal(formatAccessZone("working_memory"), "Context");
+  assert.equal(formatAccessZone("locked_vault"), "Vault");
   assert.equal(formatAccessZone(undefined, 0), "Public");
-  assert.equal(formatAccessZone(undefined, 25), "Working Memory");
-  assert.equal(formatAccessZone(undefined, 80), "Locked Vault");
+  assert.equal(formatAccessZone(undefined, 25), "Context");
+  assert.equal(formatAccessZone(undefined, 80), "Vault");
 });
 
 async function loadCompiledClientModule() {
@@ -136,6 +139,13 @@ test("NektarClient listFragments & exploreFragment with /lineage 404 fallback", 
   try {
     globalThis.fetch = async (url, init) => {
       calls.push({ url: String(url), method: init?.method });
+      if (String(url).endsWith("/v1/rpc")) {
+        const parsedBody = JSON.parse(init?.body || "{}");
+        return new Response(
+          JSON.stringify({ ok: true, op: parsedBody.op, items: [] }),
+          { status: 200 }
+        );
+      }
       if (String(url).endsWith("/v1/spaces/project%2Falpha/fragments?domain=eng&limit=10")) {
         return new Response(
           JSON.stringify({
@@ -196,6 +206,10 @@ test("NektarClient listFragments & exploreFragment with /lineage 404 fallback", 
       }
       throw new Error(`unexpected fetch: ${url}`);
     };
+
+    const rpcFeed = await client.callRPC({ op: "memory.feed", spaces: [] });
+    assert.equal(rpcFeed.ok, true);
+    assert.equal(rpcFeed.op, "memory.feed");
 
     const list = await client.listFragments("project/alpha", { domain: "eng", limit: 10 });
     assert.equal(list.fragments.length, 1);

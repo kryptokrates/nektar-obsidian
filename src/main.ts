@@ -116,7 +116,7 @@ export default class NektarObsidianPlugin extends Plugin {
     // Commands
     this.addCommand({
       id: "nektar-lock-selection",
-      name: "Seal selected text directly into Nektar Locked Vault",
+      name: "Seal selected text directly into Nektar Vault",
       editorCallback: async (editor: Editor) => {
         const sel = editor.getSelection();
         if (!sel.trim()) {
@@ -146,7 +146,7 @@ export default class NektarObsidianPlugin extends Plugin {
           }
           const seqLabel = `${this.activeSpace}#${saved.seq}`;
           editor.replaceSelection(formatLockedStub(this.activeSpace, saved.seq, ehHex));
-          new Notice(`Sealed into Locked Vault (${seqLabel}) — plaintext removed from editor.`);
+          new Notice(`Sealed into Vault (${seqLabel}) — plaintext removed from editor.`);
           this.scheduleRefresh(300);
         } catch (err) {
           new Notice(`Seal failed (plaintext kept unchanged): ${(err as Error).message}`);
