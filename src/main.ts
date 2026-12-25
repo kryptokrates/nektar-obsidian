@@ -162,7 +162,7 @@ export default class NektarObsidianPlugin extends Plugin {
         if (this.activeOverlay) {
           const s = this.activeOverlay.summary;
           new Notice(
-            `Nektar: ${s.verifiedSections} verified section(s), ${s.lockedCount} locked, ${s.verifiedReceipts} valid receipt(s).`
+            `Nektar: ${s.verifiedSections} verified section(s), ${s.lockedCount} locked, ${s.verifiedReceipts} valid proof(s).`
           );
         }
       },
@@ -493,7 +493,7 @@ class NektarSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Show inline nektarr1.* proof chips")
-      .setDesc("Render verified Nektar Rules & Memory receipt tokens as clickable inline chips.")
+      .setDesc("Render verified Nektar Rules & Memory proof tokens as clickable inline chips.")
       .addToggle((t) =>
         t.setValue(this.plugin.settings.showInlineReceipts).onChange(async (val) => {
           this.plugin.settings.showInlineReceipts = val;

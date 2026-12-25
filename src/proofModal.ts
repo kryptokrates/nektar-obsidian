@@ -136,7 +136,7 @@ export class ProofInspectorModal extends Modal {
     details.createEl("summary", { text: "Cryptographic details" });
     const grid = details.createDiv({ cls: "nektar-kv-grid" });
     this.addKV(grid, "Token", r.token, true);
-    if (r.receiptHash) this.addKV(grid, "Receipt hash", r.receiptHash, true);
+    if (r.receiptHash) this.addKV(grid, "Proof hash", r.receiptHash, true);
     if (r.reason) this.addKV(grid, "Verification", r.reason);
     if (r.citationsChecked !== undefined) {
       this.addKV(
@@ -155,7 +155,7 @@ export class ProofInspectorModal extends Modal {
     btnCopy.setAttribute("role", "button");
     btnCopy.addEventListener("click", async () => {
       await navigator.clipboard.writeText(r.token);
-      new Notice("Copied receipt token.");
+      new Notice("Copied proof token.");
     });
 
     const btnReverify = actions.createSpan({ cls: "nektar-act is-primary", text: "Re-verify" });

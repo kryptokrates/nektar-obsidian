@@ -166,10 +166,10 @@ export class NektarInspectorView extends ItemView {
     const stats = this.bodyEl.createDiv({ cls: "nektar-stat-grid" });
     this.addStat(stats, String(ov.summary.verifiedSections), "Verified");
     this.addStat(stats, String(ov.summary.lockedCount), "Locked");
-    this.addStat(stats, String(ov.summary.verifiedReceipts), "Receipts");
+    this.addStat(stats, String(ov.summary.verifiedReceipts), "Proofs");
 
     if (ov.receipts.length > 0) {
-      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: "Inline Receipts (nektarr1.*)" });
+      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: "Inline Proofs (nektarr1.*)" });
       for (const r of ov.receipts) {
         const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
         const top = row.createDiv({ cls: "nektar-sb-row-top" });
@@ -181,7 +181,7 @@ export class NektarInspectorView extends ItemView {
         row.createEl("code", { cls: "nektar-sb-code", text: shortHash(r.token, 32) });
         row.addEventListener("click", () => {
           new ProofInspectorModal(this.app, this.host.client, {
-            title: r.ok ? `Receipt Proof · ${r.verdict}` : "Invalid Nektar Receipt",
+            title: r.ok ? `Proof · ${r.verdict}` : "Invalid Nektar Proof",
             receipt: r,
             truthNote: ov.truthNote,
           }).open();
@@ -393,7 +393,7 @@ export class NektarInspectorView extends ItemView {
     }
 
     if (rep.receipts.length > 0) {
-      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `Receipts (${rep.receipts.length})` });
+      this.bodyEl.createEl("h4", { cls: "nektar-sb-subhead", text: `Proofs (${rep.receipts.length})` });
       for (const rc of rep.receipts) {
         const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
         const top = row.createDiv({ cls: "nektar-sb-row-top" });
@@ -403,10 +403,10 @@ export class NektarInspectorView extends ItemView {
           top.createSpan({ cls: `nektar-pill ${this.zonePillClass(tz)}`, text: tz });
         }
         row.createEl("code", { cls: "nektar-sb-code", text: shortHash(rc.token, 28) });
-        row.title = "Click to copy receipt token";
+        row.title = "Click to copy proof token";
         row.addEventListener("click", async () => {
           await navigator.clipboard.writeText(rc.token);
-          new Notice("Copied receipt token.");
+          new Notice("Copied proof token.");
         });
       }
     }

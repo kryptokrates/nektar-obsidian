@@ -25,7 +25,7 @@ Native Obsidian plugin for **Nektar** — optional companion over Nektar's fragm
 ## Features
 - **In-RAM Locked Vault Cards:** Reveal, edit, re-seal, or unlock redacted `> [!LOCKED]` placeholder stubs (created from your `> [!LOCK]` blocks) directly inside Obsidian without plaintext ever touching disk (auto-relocks on tab switch or after 5 minutes).
 - **Verified Section Proof Badges:** Subtle `✓ Verified · BSV`, `✓ Verified`, and `● Edited` pills next to note sections — click any badge to inspect the Merkle leaf, `hdp`, Git commit, and BSV anchor `txid`.
-- **Inline `nektarr1.*` Proof Chips:** Any Nektar Rules or Memory receipt token renders as a clickable inline chip (`✓ PROVEN · BSV`, `✕ DENIED`, `⚠ INVALID RECEIPT`).
+- **Inline `nektarr1.*` Proof Chips:** Any Nektar Rules or Memory proof token renders as a clickable inline chip (`✓ PROVEN · BSV`, `✕ DENIED`, `⚠ INVALID PROOF`).
 - **Native Right Sidebar (`Nektar`):** 4 tabs inside Obsidian — **Proofs**, **Vault 🔒** (including diskless **Locked Vault** notes), **Branches** (`main` vs draft diffs & commit log), and **Rules** (live `Public` & `Working Memory` Rules).
 - **Zero Background Watcher:** Auto-detects the Space from `.nektar-materialize.json`, plugin Settings override, or folder slug match via `GET /v1/spaces`, and imports edits on demand via `POST /v1/ingest`.
 

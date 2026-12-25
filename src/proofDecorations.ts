@@ -79,7 +79,7 @@ class ReceiptInlineMarkWidget extends WidgetType {
       e.preventDefault();
       e.stopPropagation();
       new ProofInspectorModal(this.deps.app, this.deps.client, {
-        title: r.ok ? `Proof · ${r.verdict}` : "Invalid Nektar Receipt",
+        title: r.ok ? `Proof · ${r.verdict}` : "Invalid Nektar Proof",
         receipt: r,
         truthNote: this.truthNote,
       }).open();
@@ -119,7 +119,7 @@ export function createProofOverlayExtension(deps: ProofDecoDeps) {
         const rec = ov.receipts.find((r) => r.token === tok);
         if (rec) {
           new ProofInspectorModal(deps.app, deps.client, {
-            title: rec.ok ? `Proof · ${rec.verdict}` : "Invalid Nektar Receipt",
+            title: rec.ok ? `Proof · ${rec.verdict}` : "Invalid Nektar Proof",
             receipt: rec,
             truthNote: ov.truthNote,
           }).open();
@@ -303,7 +303,7 @@ export function decorateReadingViewReceipts(
         span.title = `${info.verdict} (${formatFinalityShort(info.finality)}) — Click to inspect proof`;
         span.addEventListener("click", () => {
           new ProofInspectorModal(deps.app, deps.client, {
-            title: info.ok ? `Proof · ${info.verdict}` : "Invalid Nektar Receipt",
+            title: info.ok ? `Proof · ${info.verdict}` : "Invalid Nektar Proof",
             receipt: info,
             truthNote: overlay.truthNote,
           }).open();
