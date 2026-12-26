@@ -1,7 +1,7 @@
 import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type { NektarClient } from "./client";
 import { buildLockedCardElement, LockedCardDeps } from "./lockedWidget";
-import { formatAccessZone, formatFinalityShort, shortHash } from "./parsers";
+import { formatAccessLevel, formatFinalityShort, shortHash } from "./parsers";
 import { ProofInspectorModal } from "./proofModal";
 import type {
   FragmentExploreNode,
@@ -354,7 +354,7 @@ export class NektarInspectorView extends ItemView {
     }
 
     if (!feed.items.length) {
-      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No Context or Public memories match." });
+      this.bodyEl.createDiv({ cls: "nektar-muted-msg", text: "No Context or Public Memory Fragments match." });
       return;
     }
 
@@ -396,7 +396,7 @@ export class NektarInspectorView extends ItemView {
           text: txt,
         });
         this.memoryAdding = false;
-        new Notice("Saved memory.");
+        new Notice("Saved Memory Fragment.");
         await this.render();
       } catch (err) {
         new Notice(`Save failed: ${(err as Error).message}`);
@@ -406,7 +406,7 @@ export class NektarInspectorView extends ItemView {
   }
 
   private renderEditableMemoryCard(c: MemoryRPCCard): void {
-    const zoneLabel = formatAccessZone(c.zone);
+    const zoneLabel = formatAccessLevel(c.zone);
     const row = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
     const top = row.createDiv({ cls: "nektar-sb-row-top" });
     top.createEl("strong", { text: `${c.space}#${c.seq}` });
@@ -492,7 +492,7 @@ export class NektarInspectorView extends ItemView {
         });
         await this.render();
       } catch (err) {
-        new Notice(`Zone switch blocked: ${(err as Error).message}`);
+        new Notice(`Access Level switch blocked: ${(err as Error).message}`);
         btnZone.disabled = false;
       }
     });
@@ -632,7 +632,7 @@ export class NektarInspectorView extends ItemView {
     topBar.createSpan({ cls: "nektar-sb-meta", text: countParts.join(" · ") });
 
     for (const f of data.fragments) {
-      const zoneLabel = formatAccessZone(f.accessZone);
+      const zoneLabel = formatAccessLevel(f.accessZone);
       if (zoneLabel === "Vault") continue;
       const row = this.bodyEl.createDiv({ cls: "nektar-sb-row is-clickable" });
       const top = row.createDiv({ cls: "nektar-sb-row-top" });
@@ -684,7 +684,7 @@ export class NektarInspectorView extends ItemView {
       domain: "",
       epoch: 1,
     };
-    const rootZone = formatAccessZone(r.zone, r.level);
+    const rootZone = formatAccessLevel(r.zone, r.level);
     const rootCard = this.bodyEl.createDiv({ cls: "nektar-sb-row" });
     const rootTop = rootCard.createDiv({ cls: "nektar-sb-row-top" });
     rootTop.createEl("strong", { text: `${r.space}#${r.seq}` });
@@ -759,7 +759,7 @@ export class NektarInspectorView extends ItemView {
         const top = row.createDiv({ cls: "nektar-sb-row-top" });
         top.createEl("code", { cls: "nektar-sb-code", text: shortHash(rc.receiptHash, 14) });
         if (rc.tier !== undefined) {
-          const tz = formatAccessZone(undefined, rc.tier);
+          const tz = formatAccessLevel(undefined, rc.tier);
           top.createSpan({ cls: `nektar-pill ${this.zonePillClass(tz)}`, text: tz });
         }
         row.createEl("code", { cls: "nektar-sb-code", text: shortHash(rc.token, 28) });
@@ -794,7 +794,7 @@ export class NektarInspectorView extends ItemView {
       const relLabel = n.depth ? `${n.relation || "ref"} · d${n.depth}` : n.relation || "ref";
       badges.createSpan({ cls: "nektar-pill is-muted", text: relLabel });
       if (n.level !== undefined) {
-        const z = formatAccessZone(undefined, n.level);
+        const z = formatAccessLevel(undefined, n.level);
         badges.createSpan({ cls: `nektar-pill ${this.zonePillClass(z)}`, text: z });
       }
       if (n.dangling) badges.createSpan({ cls: "nektar-pill is-warn", text: "Dangling" });

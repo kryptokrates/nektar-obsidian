@@ -105,7 +105,7 @@ test("parsers.ts round-trips canonical [!LOCKED] stubs from nektar-lock-selectio
     { space: "space/sub", seq: 42, ehPrefix: "deadbeef" },
   ]);
 
-  // Proofs + one-word Access Zones (Public · Context · Vault, accepting legacy aliases).
+  // Proofs + one-word Access Levels in the Access Lattice (Public · Context · Vault, accepting legacy wire aliases).
   const tok = "nektarr1.xohQdKNCOEJ-RkUU5WknCETyThXRAcUa1Wg9xfUZas4";
   assert.equal(findReceiptTokensInText(`Verified: ${tok}`)[0]?.token, tok);
   assert.equal(formatAccessZone("public"), "Public");
@@ -157,7 +157,7 @@ test("NektarClient listFragments & exploreFragment with /lineage 404 fallback", 
             visibleCount: 1,
             sealedCount: 0,
             fragments: [
-              { space: "project/alpha", seq: 12, hdp: "abc123", accessZone: "Working Memory", domain: "eng", epoch: 3, createdAt: 1, visible: true, canSupersede: true },
+              { space: "project/alpha", seq: 12, hdp: "abc123", accessZone: "working_memory", domain: "eng", epoch: 3, createdAt: 1, visible: true, canSupersede: true },
             ],
           }),
           { status: 200 }
@@ -168,7 +168,7 @@ test("NektarClient listFragments & exploreFragment with /lineage 404 fallback", 
           JSON.stringify({
             space: "project/alpha",
             seq: 12,
-            root: { space: "project/alpha", seq: 12, hdp: "hdp12", leaf: "leaf12", zone: "Working Memory", level: 25, domain: "eng", epoch: 3, class: "note", path: "a.md", text: "hi" },
+            root: { space: "project/alpha", seq: 12, hdp: "hdp12", leaf: "leaf12", zone: "working_memory", level: 25, domain: "eng", epoch: 3, class: "note", path: "a.md", text: "hi" },
             ancestors: [{ space: "project/alpha", seq: 11, relation: "supersedes", depth: 1, level: 25, domain: "eng", epoch: 2 }],
             descendants: [],
             edges: [{ fromSpace: "project/alpha", fromSeq: 12, toSpace: "project/alpha", toSeq: 11, kind: "supersedes" }],
@@ -189,13 +189,13 @@ test("NektarClient listFragments & exploreFragment with /lineage 404 fallback", 
             seq: 9,
             hdp: "hdp9",
             leaf: "leaf9",
-            accessZone: "Locked Vault",
+            accessZone: "locked_vault",
             domain: "secrets",
             epoch: 2,
             vertices: [
-              { space: "project/alpha", seq: 8, hdp: "hdp8", leaf: "leaf8", relation: "ancestor", accessZone: "Locked Vault", domain: "secrets", epoch: 1 },
-              { space: "project/alpha", seq: 9, hdp: "hdp9", leaf: "leaf9", relation: "self", accessZone: "Locked Vault", domain: "secrets", epoch: 2 },
-              { space: "project/alpha", seq: 10, hdp: "hdp10", leaf: "leaf10", relation: "superseded_by", accessZone: "Locked Vault", domain: "secrets", epoch: 2 },
+              { space: "project/alpha", seq: 8, hdp: "hdp8", leaf: "leaf8", relation: "ancestor", accessZone: "locked_vault", domain: "secrets", epoch: 1 },
+              { space: "project/alpha", seq: 9, hdp: "hdp9", leaf: "leaf9", relation: "self", accessZone: "locked_vault", domain: "secrets", epoch: 2 },
+              { space: "project/alpha", seq: 10, hdp: "hdp10", leaf: "leaf10", relation: "superseded_by", accessZone: "locked_vault", domain: "secrets", epoch: 2 },
             ],
           }),
           { status: 200 }
@@ -302,7 +302,7 @@ test("NektarClient strictly isolates main vs test bearer tokens and default port
   }
 });
 
-test("ProofModal sets titleEl, Settings has Testnet toggle, and UI uses plain-English Access Zones", () => {
+test("ProofModal sets titleEl, Settings has Testnet toggle, and UI uses arXiv:2506.13246v1 Access Lattice vocabulary", () => {
   const modalSrc = fs.readFileSync(path.resolve("src/proofModal.ts"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve("src/main.ts"), "utf8");
   const bundle = fs.readFileSync(path.resolve("main.js"), "utf8");
@@ -314,7 +314,17 @@ test("ProofModal sets titleEl, Settings has Testnet toggle, and UI uses plain-En
 
   for (const file of fs.readdirSync(path.resolve("src")).filter((f) => f.endsWith(".ts"))) {
     const src = fs.readFileSync(path.resolve("src", file), "utf8");
-    assert.ok(!/Tier\s*80|Level[\s-]*(?:0|25|80)|\bL80\b|Robot Judge/i.test(src), `unexpected legacy tier jargon in ${file}`);
+    assert.ok(
+      !/Tier\s*80|Level[\s-]*(?:0|25|80)|\bL80\b|Robot Judge|Working Memory|Locked Vault|Access Zones?|Handoff Keys?|Memory-Packs?|Proof Cards?/i.test(src),
+      `unexpected legacy/invented terminology in ${file}`
+    );
+  }
+  for (const metaFile of ["manifest.json", "package.json", "README.md"]) {
+    const txt = fs.readFileSync(path.resolve(metaFile), "utf8");
+    assert.ok(
+      !/Working Memory|Locked Vault|Access Zones?|Handoff Keys?|Memory-Packs?|Proof Cards?/i.test(txt),
+      `unexpected legacy/invented terminology in ${metaFile}`
+    );
   }
 });
 

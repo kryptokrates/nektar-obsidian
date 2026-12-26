@@ -61,9 +61,10 @@ export function parseLockedCalloutText(rawText: string, dataCallout?: string | n
 }
 
 /**
- * Maps wire zone strings or numeric levels into one-word Access Zones (Public · Context · Vault).
+ * Maps wire level/zone strings or numeric strata into one-word Access Levels
+ * in the Access Lattice (Public · Context · Vault, arXiv:2506.13246v1 §§6–7, App E).
  */
-export function formatAccessZone(zone?: string, level?: number): string {
+export function formatAccessLevel(zone?: string, level?: number): string {
   const norm = (zone || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (norm === "public" || norm === "0") return "Public";
   if (norm === "context" || norm === "working_memory" || norm === "working" || norm === "private" || norm === "25") {
@@ -79,6 +80,8 @@ export function formatAccessZone(zone?: string, level?: number): string {
   }
   return "Public";
 }
+
+export const formatAccessZone = formatAccessLevel;
 
 export function isLoopbackUrl(raw: string): boolean {
   try {

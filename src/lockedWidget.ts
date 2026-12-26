@@ -174,7 +174,7 @@ export function buildLockedCardElement(
 
     const label = document.createElement("span");
     label.className = "nektar-lock-label";
-    label.textContent = revealed ? "Unlocked in RAM" : "Private note";
+    label.textContent = revealed ? "Unlocked in RAM" : "Vault Fragment";
     left.appendChild(label);
 
     const sep = document.createElement("span");

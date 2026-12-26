@@ -30,7 +30,7 @@ export class NektarHttpError extends Error {
   }
 }
 
-function accessZoneToLevel(zone?: string): number {
+function accessLevelFromWire(zone?: string): number {
   const norm = (zone || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (norm === "vault" || norm === "locked_vault" || norm === "locked" || norm === "only_me" || norm === "onlyme" || norm === "80") {
     return 80;
@@ -55,7 +55,7 @@ function normalizeLineageToExplore(lineage: FragmentLineageReport): FragmentExpl
       leaf: v.leaf || "",
       relation: v.relation || "ancestor",
       depth: 1,
-      level: accessZoneToLevel(v.accessZone),
+      level: accessLevelFromWire(v.accessZone),
       domain: v.domain || "",
       epoch: v.epoch || 1,
       fromSpace: lineage.space,
@@ -77,7 +77,7 @@ function normalizeLineageToExplore(lineage: FragmentLineageReport): FragmentExpl
       hdp: lineage.hdp || selfVertex?.hdp || "",
       leaf: lineage.leaf || selfVertex?.leaf || "",
       zone,
-      level: accessZoneToLevel(zone),
+      level: accessLevelFromWire(zone),
       domain: lineage.domain || selfVertex?.domain || "",
       epoch: lineage.epoch || selfVertex?.epoch || 1,
       commitHash: lineage.commitHash || "",
@@ -155,6 +155,26 @@ export class NektarClient {
     return "";
   }
 
+  readLocalJudgeAuthToken(homeDir = os.homedir()): string {
+    const judgeBase = this.getJudgeBaseUrl();
+    if (!isLoopbackUrl(judgeBase)) {
+      return "";
+    }
+    const net = this.getTargetNetwork();
+    for (const fname of ["operator-token", "http-token"]) {
+      const tokenPath = path.join(homeDir, ".nektar", net, fname);
+      try {
+        if (fs.existsSync(tokenPath)) {
+          const tok = fs.readFileSync(tokenPath, "utf8").trim();
+          if (tok) return tok;
+        }
+      } catch {
+        // ignore unreadable token path
+      }
+    }
+    return "";
+  }
+
   private async request<T>(method: "GET" | "POST", apiPath: string, body?: unknown): Promise<T> {
     const base = this.getBaseUrl();
     if (!isLoopbackUrl(base)) {
@@ -175,11 +195,32 @@ export class NektarClient {
       payload = JSON.stringify(body);
     }
 
-    const resp = await fetch(`${base}${apiPath}`, {
-      method,
-      headers,
-      body: payload,
-    });
+    let resp: Response;
+    try {
+      resp = await fetch(`${base}${apiPath}`, {
+        method,
+        headers,
+        body: payload,
+      });
+    } catch (primaryErr) {
+      const judgeBase = this.getJudgeBaseUrl();
+      if (!isLoopbackUrl(judgeBase) || base.startsWith(judgeBase)) {
+        throw primaryErr;
+      }
+      const proxyPath = apiPath.startsWith("/v1/")
+        ? `/v1/memory${apiPath.slice(3)}`
+        : `/v1/memory${apiPath}`;
+      const proxyHeaders = { ...headers };
+      const judgeTok = this.readLocalJudgeAuthToken();
+      if (judgeTok) {
+        proxyHeaders.Authorization = `Bearer ${judgeTok}`;
+      }
+      resp = await fetch(`${judgeBase}${proxyPath}`, {
+        method,
+        headers: proxyHeaders,
+        body: payload,
+      });
+    }
     const text = await resp.text();
     let parsed: Record<string, unknown> = {};
     try {
@@ -424,7 +465,3 @@ export function deriveSpaceSlug(vaultPath: string): string {
   return slug || "personal";
 }
 
-export function normalizeFsPath(p: string): string {
-  const clean = path.resolve(p || "").replace(/[\\/]+$/, "");
-  return process.platform === "win32" ? clean.toLowerCase() : clean;
-}

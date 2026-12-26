@@ -117,7 +117,7 @@ export interface NoteProofOverlay {
   truthNote: string;
 }
 
-export interface LockedVaultItem {
+export interface VaultFragmentItem {
   space: string;
   seq: number;
   path?: string;
@@ -132,6 +132,8 @@ export interface LockedVaultItem {
   hasDiskStub: boolean;
   canUnlockToDisk: boolean;
 }
+
+export type LockedVaultItem = VaultFragmentItem;
 
 export interface UnlockVaultItemResult {
   space: string;
@@ -162,7 +164,7 @@ export interface SpaceCommitInfo {
   anchorTxid?: string;
 }
 
-export interface RulebookSchemaSummary {
+export interface PolicyGraphSchemaSummary {
   shard: string;
   maxTier: number;
   aboxRoot: string;
@@ -174,6 +176,8 @@ export interface RulebookSchemaSummary {
   requiredInputs?: string[];
   rulesByTier?: Record<string, string[]>;
 }
+
+export type RulebookSchemaSummary = PolicyGraphSchemaSummary;
 
 export interface FragmentViewRow {
   space: string;
